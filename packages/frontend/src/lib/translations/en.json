@@ -675,7 +675,21 @@
 			"generated_title": "API Key Generated",
 			"generated_message": "Your API key is generated, please copy and save it in a secure place. This key will only be shown once."
 		},
+		"search_view": {
+			"all_folders": "All folders",
+			"scope": "Search in folder",
+			"filters": "Filters",
+			"highlight": "Highlight",
+			"has_attachments": "Has attachments",
+			"close": "Close search",
+			"results": "Results",
+			"by_relevance": "By relevance",
+			"newest": "Newest first",
+			"oldest": "Oldest first",
+			"sort": "Sort results"
+		},
 		"reading_pane": {
+			"cc": "Cc",
 			"empty": "Select an email to read it here",
 			"open_full": "Open full page",
 			"load_error": "Could not load this email.",

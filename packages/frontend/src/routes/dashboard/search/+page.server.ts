@@ -1,5 +1,6 @@
 import type { PageServerLoad, RequestEvent } from './$types';
 import { api } from '$lib/server/api';
+import type { FolderCount } from '$lib/folders';
 import type { SearchResult, SafeIngestionSource } from '@open-archiver/types';
 
 import type { MatchingStrategy } from '@open-archiver/types';
@@ -20,6 +21,7 @@ const FILTER_PARAMS = [
 	'cc',
 	'bcc',
 	'sort',
+	'folder',
 ] as const;
 
 export type SearchFilterParams = Partial<Record<(typeof FILTER_PARAMS)[number], string>>;
@@ -42,11 +44,13 @@ async function performSearch(
 		const query = new URLSearchParams();
 		if (keywords) query.set('keywords', keywords);
 		query.set('page', String(page));
-		query.set('limit', '10');
+		query.set('limit', '20');
 		query.set('matchingStrategy', matchingStrategy);
 		for (const [key, value] of Object.entries(filterParams)) {
 			if (value) query.set(key, value);
 		}
+		// Keyword searches rank by relevance unless a date order was picked.
+		if (!query.has('sort') && keywords) query.set('sort', 'relevance');
 
 		const response = await api(`/search?${query.toString()}`, event, { method: 'GET' });
 
@@ -80,6 +84,20 @@ async function loadIngestionSources(
 	}
 }
 
+/** The folder tree of each source, for the left-hand pane. */
+async function loadFolders(event: RequestEvent, sources: { id: string; name: string }[]) {
+	return Promise.all(
+		sources.slice(0, 20).map(async (source) => {
+			const response = await api(
+				`/archived-emails/ingestion-source/${source.id}/folders`,
+				event
+			).catch(() => null);
+			const folders: FolderCount[] = response?.ok ? await response.json() : [];
+			return { ...source, folders };
+		})
+	);
+}
+
 export const load: PageServerLoad = async (event) => {
 	const keywords = event.url.searchParams.get('keywords') || '';
 	const page = parseInt(event.url.searchParams.get('page') || '1');
@@ -97,5 +115,7 @@ export const load: PageServerLoad = async (event) => {
 		loadIngestionSources(event),
 	]);
 
-	return { ...result, ingestionSources };
+	const sourceFolders = await loadFolders(event, ingestionSources ?? []);
+
+	return { ...result, ingestionSources, sourceFolders };
 };

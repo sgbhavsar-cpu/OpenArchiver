@@ -16,7 +16,7 @@
 	import FolderTree from '$lib/components/custom/FolderTree.svelte';
 	import ReadingPane from '$lib/components/custom/ReadingPane.svelte';
 	import { buildFolderTree } from '$lib/folders';
-	import Paperclip from 'lucide-svelte/icons/paperclip';
+	import MailListItem from '$lib/components/custom/MailListItem.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -217,18 +217,12 @@
 						aria-current={openEmailId === email.id}
 						onclick={(event) => openInPane(event, email.id)}
 					>
-						<span class="flex items-center justify-between gap-2">
-							<span class="truncate font-semibold"
-								>{email.senderName || email.senderEmail}</span
-							>
-							{#if email.hasAttachments}
-								<Paperclip class="text-muted-foreground h-3.5 w-3.5 shrink-0" />
-							{/if}
-						</span>
-						<span class="block truncate">{email.subject}</span>
-						<span class="text-muted-foreground block text-xs"
-							>{$formatDateTimeStore(email.sentAt)}</span
-						>
+						<MailListItem
+							sender={email.senderName || email.senderEmail}
+							subject={email.subject}
+							date={email.sentAt}
+							hasAttachments={email.hasAttachments}
+						/>
 					</a>
 				</li>
 			{:else}

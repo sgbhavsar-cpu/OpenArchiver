@@ -1,33 +1,27 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import * as Select from '$lib/components/ui/select';
-	import {
-		Card,
-		CardContent,
-		CardHeader,
-		CardTitle,
-		CardDescription,
-	} from '$lib/components/ui/card';
-	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import type { MatchingStrategy } from '@open-archiver/types';
-	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import * as Alert from '$lib/components/ui/alert/index.js';
 	import { t } from '$lib/translations';
-	import * as Pagination from '$lib/components/ui/pagination/index.js';
+	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
 	import ChevronRight from 'lucide-svelte/icons/chevron-right';
 	import Paperclip from 'lucide-svelte/icons/paperclip';
-	import AdvancedSearchPanel from '$lib/components/search/AdvancedSearchPanel.svelte';
-	import EmptyStateIcon from '$lib/components/custom/EmptyStateIcon.svelte';
+	import Highlighter from 'lucide-svelte/icons/highlighter';
+	import SlidersHorizontal from 'lucide-svelte/icons/sliders-horizontal';
+	import X from 'lucide-svelte/icons/x';
 	import Search from 'lucide-svelte/icons/search';
 	import SearchX from 'lucide-svelte/icons/search-x';
-	import { formatDateTimeStore } from '$lib/stores/dateFormat.store';
+	import AdvancedSearchPanel from '$lib/components/search/AdvancedSearchPanel.svelte';
+	import EmptyStateIcon from '$lib/components/custom/EmptyStateIcon.svelte';
+	import FolderTree from '$lib/components/custom/FolderTree.svelte';
+	import MailListItem from '$lib/components/custom/MailListItem.svelte';
 	import ReadingPane from '$lib/components/custom/ReadingPane.svelte';
+	import { buildFolderTree } from '$lib/folders';
 	import { parseSearchTerms } from '$lib/highlight';
+	import type { MatchingStrategy, SearchHit } from '@open-archiver/types';
 
 	let { data }: { data: PageData } = $props();
 	let searchResult = $derived(data.searchResult);
@@ -38,7 +32,7 @@
 		(data.matchingStrategy as MatchingStrategy) || 'last'
 	);
 
-	// --- Advanced filter state, hydrated from the URL-derived load data ---
+	// --- Filter state, hydrated from the URL-derived load data ---
 	const initial = data.filterParams ?? {};
 	const csvToList = (value?: string) =>
 		value
@@ -60,7 +54,28 @@
 	let dateTo = $state(initial.dateTo ?? '');
 	let searchIn = $state(csvToList(initial.searchIn));
 	let hasAttachments = $state(initial.hasAttachments ?? 'any');
-	let sort = $state(initial.sort ?? 'date_desc');
+	let sort = $state(initial.sort ?? 'relevance');
+	let folder = $state(initial.folder ?? '');
+
+	let showFilters = $state(false);
+	let highlight = $state(true);
+	let openEmailId = $state<string | null>(null);
+
+	// The terms of the search that produced these results, not what is being typed now.
+	const searchTerms = $derived(parseSearchTerms(data.keywords));
+	const terms = $derived(highlight ? searchTerms : []);
+
+	const sourceTrees = $derived(
+		data.sourceFolders.map((source) => ({ ...source, tree: buildFolderTree(source.folders) }))
+	);
+	/** The folder in scope, only meaningful together with its single source. */
+	const scopeSource = $derived(data.filterParams?.folder ? data.filterParams.sources : undefined);
+
+	// A new search or page starts with nothing open.
+	$effect(() => {
+		data.searchResult;
+		openEmailId = null;
+	});
 
 	/** Serializes the full search state (keywords, options, filters) into URL params. */
 	function buildSearchParams(pageNum: number): URLSearchParams {
@@ -86,88 +101,26 @@
 		if (hasAttachments === 'true' || hasAttachments === 'false') {
 			params.set('hasAttachments', hasAttachments);
 		}
-		if (sort !== 'date_desc') params.set('sort', sort);
+		if (folder && selectedSources.length === 1) params.set('folder', folder);
+		if (sort !== 'relevance') params.set('sort', sort);
 		return params;
 	}
 
 	const buildPageUrl = (pageNum: number) => `/dashboard/search?${buildSearchParams(pageNum)}`;
-
-	const strategies = [
-		{ value: 'last', label: $t('app.search.strategy_fuzzy') },
-		{ value: 'all', label: $t('app.search.strategy_verbatim') },
-		{ value: 'frequency', label: $t('app.search.strategy_frequency') },
-	];
-
-	const triggerContent = $derived(
-		strategies.find((s) => s.value === matchingStrategy)?.label ??
-			$t('app.search.select_strategy')
-	);
-
-	// The terms of the search that produced these results, not what is being typed now.
-	const searchTerms = $derived(parseSearchTerms(data.keywords));
-	let openEmailId = $state<string | null>(null);
-
-	// A new search or page starts with nothing open.
-	$effect(() => {
-		data.searchResult;
-		openEmailId = null;
-	});
-
-	const resultUrl = (id: string) =>
-		`/dashboard/archived-emails/${id}` +
-		(data.keywords ? `?q=${encodeURIComponent(data.keywords)}` : '');
-
-	/** A plain click reads in the pane; narrow screens and modified clicks open the full page. */
-	const openInPane = (event: MouseEvent, id: string) => {
-		if (event.ctrlKey || event.metaKey || event.shiftKey || window.innerWidth < 1280) return;
-		event.preventDefault();
-		openEmailId = id;
-	};
-
-	let isMounted = $state(false);
-	onMount(() => {
-		isMounted = true;
-	});
-
-	// Escape all HTML, then restore only Meilisearch's <em> highlight tags. Prevents
-	// XSS from attacker-controlled field content (subjects, addresses, attachment names)
-	// that is otherwise injected verbatim via innerHTML below.
-	function highlightToSafeHtml(html: string): string {
-		const escaped = html
-			.replace(/&/g, '&amp;')
-			.replace(/</g, '&lt;')
-			.replace(/>/g, '&gt;')
-			.replace(/"/g, '&quot;')
-			.replace(/'/g, '&#39;');
-		return escaped.replace(/&lt;(\/?)em&gt;/g, '<$1em>');
-	}
-
-	function shadowRender(node: HTMLElement, html: string | undefined) {
-		if (html === undefined) return;
-
-		const shadow = node.attachShadow({ mode: 'open' });
-		const style = document.createElement('style');
-		style.textContent = `em { background-color: #fde047; font-style: normal; color: #1f2937; }`; // yellow-300, gray-800
-		shadow.appendChild(style);
-		const content = document.createElement('div');
-		content.innerHTML = highlightToSafeHtml(html);
-		shadow.appendChild(content);
-
-		return {
-			update(newHtml: string | undefined) {
-				if (newHtml === undefined) return;
-				content.innerHTML = highlightToSafeHtml(newHtml);
-			},
-		};
-	}
+	const runSearch = () => goto(buildPageUrl(1), { keepFocus: true, noScroll: true });
 
 	function handleSearch(e: SubmitEvent) {
 		e.preventDefault();
-		goto(buildPageUrl(1), { keepFocus: true });
+		runSearch();
 	}
 
-	/** Resets keywords, matching strategy, and every advanced filter, then returns to the
-	 *  empty search page. Wired to the no-results empty state. */
+	function setScope(sourceId: string, path: string) {
+		selectedSources = sourceId ? [sourceId] : [];
+		folder = path;
+		if (keywords || path) runSearch();
+		else goto('/dashboard/search');
+	}
+
 	function clearSearch() {
 		keywords = '';
 		matchingStrategy = 'last';
@@ -184,113 +137,131 @@
 		dateTo = '';
 		searchIn = [];
 		hasAttachments = 'any';
-		sort = 'date_desc';
+		sort = 'relevance';
+		folder = '';
+		showFilters = false;
 		goto('/dashboard/search');
 	}
 
-	function getHighlightedSnippets(text: string | undefined, snippetLength = 80): string[] {
-		if (!text || !text.includes('<em>')) {
-			return [];
-		}
-
-		const snippets: string[] = [];
-		const regex = /<em>.*?<\/em>/g;
-		let match;
-		let lastIndex = 0;
-
-		while ((match = regex.exec(text)) !== null) {
-			if (match.index < lastIndex) {
-				continue;
-			}
-
-			const matchIndex = match.index;
-			const matchLength = match[0].length;
-
-			const start = Math.max(0, matchIndex - snippetLength);
-			const end = Math.min(text.length, matchIndex + matchLength + snippetLength);
-
-			lastIndex = end;
-
-			let snippet = text.substring(start, end);
-
-			// Then, balance them
-			const openCount = (snippet.match(/<em/g) || []).length;
-			const closeCount = (snippet.match(/<\/em>/g) || []).length;
-
-			if (openCount > closeCount) {
-				snippet += '</em>';
-			}
-
-			if (closeCount > openCount) {
-				snippet = '<em>' + snippet;
-			}
-
-			// Finally, add ellipsis
-			if (start > 0) {
-				snippet = '...' + snippet;
-			}
-			if (end < text.length) {
-				snippet += '...';
-			}
-
-			snippets.push(snippet);
-		}
-
-		return snippets;
+	/** A short plain-text extract around the first matching word of the body. */
+	function snippetFor(hit: SearchHit): string {
+		const body = (hit.body ?? '').replace(/\s+/g, ' ').trim();
+		const lower = body.toLowerCase();
+		const found = searchTerms
+			.map((term) => lower.indexOf(term.toLowerCase()))
+			.filter((i) => i >= 0);
+		const start = found.length ? Math.max(0, Math.min(...found) - 30) : 0;
+		return (start > 0 ? '…' : '') + body.slice(start, start + 120);
 	}
+
+	const resultUrl = (id: string) =>
+		`/dashboard/archived-emails/${id}` +
+		(data.keywords ? `?q=${encodeURIComponent(data.keywords)}` : '');
+
+	/** A plain click reads in the pane; narrow screens and modified clicks open the full page. */
+	const openInPane = (event: MouseEvent, id: string) => {
+		if (event.ctrlKey || event.metaKey || event.shiftKey || window.innerWidth < 1024) return;
+		event.preventDefault();
+		openEmailId = id;
+	};
+
+	const chip =
+		'flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-muted';
 </script>
 
 <svelte:head>
-	<title>{$t('app.search.title')} | Open Archiver</title>
-	<meta name="description" content={$t('app.search.description')} />
+	<title>{$t('app.search.title')} | OpenArchiver</title>
 </svelte:head>
 
-<div class="p-4 md:p-8 xl:ml-[calc(50%-48vw)] xl:w-[96vw] xl:p-0">
-	<h1 class="mb-4 text-2xl font-bold">{$t('app.search.email_search')}</h1>
-
-	<form onsubmit={(e) => handleSearch(e)}>
-		<!-- Prominent keyword bar spanning the top -->
-		<div class="mb-6 flex items-center gap-2">
+<!-- Wider than the layout's container, so three panes fit. -->
+<div class="lg:ml-[calc(50%-48vw)] lg:-mt-6 lg:w-[96vw]">
+	<form onsubmit={handleSearch} class="space-y-2">
+		<div class="flex flex-wrap items-center gap-2">
+			<select
+				class="bg-background h-10 max-w-56 rounded-md border px-2 text-sm"
+				aria-label={$t('app.search_view.scope')}
+				value={folder && selectedSources.length === 1
+					? `${selectedSources[0]}|${folder}`
+					: ''}
+				onchange={(e) => {
+					const [id, ...path] = e.currentTarget.value.split('|');
+					setScope(id, path.join('|'));
+				}}
+			>
+				<option value="">{$t('app.search_view.all_folders')}</option>
+				{#each data.sourceFolders as source (source.id)}
+					<optgroup label={source.name}>
+						{#each source.folders.filter((f) => f.path) as f (f.path)}
+							<option value={`${source.id}|${f.path}`}
+								>{f.path.replace(/^Top of [^/]+\//, '')}</option
+							>
+						{/each}
+					</optgroup>
+				{/each}
+			</select>
 			<Input
 				type="search"
 				name="keywords"
 				placeholder={$t('app.search.placeholder')}
-				class=" h-12 flex-grow"
+				class="h-10 min-w-48 flex-1"
 				bind:value={keywords}
 			/>
-			<Button type="submit" class="h-12 cursor-pointer"
-				>{$t('app.search.search_button')}</Button
-			>
+			<Button type="submit" class="h-10 cursor-pointer">
+				<Search class="h-4 w-4" />
+				{$t('app.search.search_button')}
+			</Button>
 		</div>
 
-		<!-- Filter-centric two-pane layout: persistent filter sidebar + results -->
-		<div class="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-			<aside
-				class="space-y-3 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:pr-1"
+		<div class="flex flex-wrap items-center gap-2">
+			<button
+				type="button"
+				class="{chip} {hasAttachments === 'true' ? 'bg-accent font-semibold' : ''}"
+				aria-pressed={hasAttachments === 'true'}
+				onclick={() => {
+					hasAttachments = hasAttachments === 'true' ? 'any' : 'true';
+					runSearch();
+				}}
 			>
-				<div class="space-y-1.5">
-					<div class="text-xs font-medium">{$t('app.search.search_options')}</div>
-					<Select.Root
-						type="single"
-						name="matchingStrategy"
+				<Paperclip class="h-4 w-4" />
+				{$t('app.search_view.has_attachments')}
+			</button>
+			<button
+				type="button"
+				class="{chip} {highlight ? 'bg-accent font-semibold' : ''}"
+				aria-pressed={highlight}
+				onclick={() => (highlight = !highlight)}
+			>
+				<Highlighter class="h-4 w-4" />
+				{$t('app.search_view.highlight')}
+			</button>
+			<button
+				type="button"
+				class="{chip} {showFilters ? 'bg-accent font-semibold' : ''}"
+				aria-expanded={showFilters}
+				onclick={() => (showFilters = !showFilters)}
+			>
+				<SlidersHorizontal class="h-4 w-4" />
+				{$t('app.search_view.filters')}
+			</button>
+			<button type="button" class={chip} onclick={clearSearch}>
+				<X class="h-4 w-4" />
+				{$t('app.search_view.close')}
+			</button>
+		</div>
+
+		{#if showFilters}
+			<div class="max-h-[50vh] max-w-xl space-y-3 overflow-auto rounded-md border p-3">
+				<label class="flex items-center gap-2 text-sm">
+					{$t('app.search.search_options')}
+					<select
+						class="bg-background rounded-md border px-2 py-1"
 						bind:value={matchingStrategy}
 					>
-						<Select.Trigger class="w-full cursor-pointer">
-							{triggerContent}
-						</Select.Trigger>
-						<Select.Content>
-							{#each strategies as strategy (strategy.value)}
-								<Select.Item
-									value={strategy.value}
-									label={strategy.label}
-									class="cursor-pointer"
-								>
-									{strategy.label}
-								</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				</div>
+						<option value="last">{$t('app.search.strategy_fuzzy')}</option>
+						<option value="all">{$t('app.search.strategy_verbatim')}</option>
+						<option value="frequency">{$t('app.search.strategy_frequency')}</option>
+					</select>
+				</label>
 				<AdvancedSearchPanel
 					availableSources={data.ingestionSources}
 					bind:selectedSources
@@ -308,276 +279,126 @@
 					bind:hasAttachments
 					bind:sort
 				/>
-				<!-- Second search trigger so users don't have to scroll back up after
-				     setting filters; submits the same form as the top Search button. -->
 				<Button type="submit" class="w-full cursor-pointer">
 					{$t('app.search.search_button')}
 				</Button>
-			</aside>
-
-			<div class="min-w-0">
-				{#if error}
-					<Alert.Root variant="destructive">
-						<CircleAlertIcon class="size-4" />
-						<Alert.Title>{$t('app.search.error')}</Alert.Title>
-						<Alert.Description>{error}</Alert.Description>
-					</Alert.Root>
-				{/if}
-
-				{#if searchResult}
-					{#if searchResult.total > 0}
-						<p class="text-muted-foreground mb-4">
-							{$t('app.search.found_results_in', {
-								total: searchResult.total,
-								seconds: searchResult.processingTimeMs / 1000,
-							} as any)}
-						</p>
-
-						<div
-							class="grid gap-4 xl:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)] xl:items-start"
-						>
-						<div
-							class="grid min-w-0 content-start gap-3 break-words xl:max-h-[calc(100vh-18rem)] xl:min-h-[28rem] xl:overflow-auto xl:p-1"
-						>
-							{#each searchResult.hits as hit}
-								{@const _formatted = hit._formatted || {}}
-								<a
-									href={resultUrl(hit.id)}
-									class="block min-w-0 rounded-xl {openEmailId === hit.id
-										? 'ring-primary ring-2'
-										: ''}"
-									aria-current={openEmailId === hit.id}
-									onclick={(event) => openInPane(event, hit.id)}
-								>
-									<Card>
-										<CardHeader>
-											<CardTitle>
-												{#if !isMounted}
-													<Skeleton class="h-6 w-3/4" />
-												{:else}
-													<div
-														use:shadowRender={_formatted.subject ||
-															hit.subject}
-													></div>
-												{/if}
-											</CardTitle>
-											<CardDescription
-												class="divide-forground flex flex-wrap items-center space-x-2 divide-x"
-											>
-												<span class="pr-2">
-													<span>{$t('app.search.from')}:</span>
-													{#if !isMounted}
-														<span
-															class="bg-accent h-4 w-40 animate-pulse rounded-md"
-														></span>
-													{:else}
-														<span
-															class="inline-block"
-															use:shadowRender={_formatted.fromName ||
-																hit.fromName ||
-																_formatted.from ||
-																hit.from}
-														></span>
-													{/if}
-												</span>
-												<span class="pr-2">
-													<span>{$t('app.search.to')}:</span>
-													{#if !isMounted}
-														<span
-															class="bg-accent h-4 w-40 animate-pulse rounded-md"
-														></span>
-													{:else}
-														<span
-															class="inline-block"
-															use:shadowRender={_formatted.to?.join(
-																', '
-															) || hit.to.join(', ')}
-														></span>
-													{/if}
-												</span>
-												<span class="pr-2">
-													<span>{$t('app.search.mailbox')}:</span>
-													{#if !isMounted}
-														<span
-															class="bg-accent h-4 w-40 animate-pulse rounded-md"
-														></span>
-													{:else}
-														<span class="inline-block"
-															>{hit.userEmail}</span
-														>
-													{/if}
-												</span>
-												<span>
-													{#if !isMounted}
-														<span
-															class="bg-accent h-4 w-40 animate-pulse rounded-md"
-														></span>
-													{:else}
-														<span class="inline-block">
-															{new Date(
-																hit.timestamp
-															).toLocaleString()}
-														</span>
-													{/if}
-												</span>
-											</CardDescription>
-										</CardHeader>
-										<CardContent class="space-y-2">
-											<!-- Body matches -->
-											{#if _formatted.body}
-												{#each getHighlightedSnippets(_formatted.body, 50).slice(0, 1) as snippet}
-													<div
-														class="space-y-2 rounded-md bg-slate-100 p-2 dark:bg-slate-800"
-													>
-														<p class="text-sm text-gray-500">
-															{$t('app.search.in_email_body')}:
-														</p>
-														{#if !isMounted}
-															<Skeleton
-																class="my-2 h-5 w-full bg-gray-200"
-															/>
-														{:else}
-															<p
-																class="font-mono text-sm"
-																use:shadowRender={snippet}
-															></p>
-														{/if}
-													</div>
-												{/each}
-											{/if}
-
-											<!-- Attachment matches: show the (highlighted) file name whenever the
-							     attachment's name OR its content matched, plus any content snippets. -->
-											{#if _formatted.attachments}
-												{#each _formatted.attachments as attachment, i (i)}
-													{@const filenameHtml =
-														attachment?.filename ?? ''}
-													{@const nameHit = filenameHtml.includes('<em>')}
-													{@const contentSnippets = attachment?.content
-														? getHighlightedSnippets(attachment.content)
-														: []}
-													{#if attachment && (nameHit || contentSnippets.length > 0)}
-														<div
-															class="space-y-2 rounded-md bg-slate-100 p-2 dark:bg-slate-800"
-														>
-															<p
-																class="flex flex-wrap items-center gap-1 text-sm text-gray-500"
-															>
-																<Paperclip
-																	class="size-3.5 shrink-0"
-																/>
-																<span
-																	>{$t(
-																		'app.search.in_attachment_label'
-																	)}:</span
-																>
-																{#if !isMounted}
-																	<Skeleton
-																		class="h-4 w-40 bg-gray-200"
-																	/>
-																{:else}
-																	<span
-																		class="text-foreground break-all font-medium"
-																		use:shadowRender={filenameHtml}
-																	></span>
-																{/if}
-															</p>
-															{#each contentSnippets as snippet}
-																{#if !isMounted}
-																	<Skeleton
-																		class="my-2 h-5 w-full bg-gray-200"
-																	/>
-																{:else}
-																	<p
-																		class="font-mono text-sm"
-																		use:shadowRender={snippet}
-																	></p>
-																{/if}
-															{/each}
-														</div>
-													{/if}
-												{/each}
-											{/if}
-										</CardContent>
-									</Card>
-								</a>
-							{/each}
-						</div>
-						<div class="sticky top-20 hidden h-[calc(100vh-18rem)] min-h-[28rem] xl:block">
-							<ReadingPane emailId={openEmailId} terms={searchTerms} />
-						</div>
-						</div>
-
-						{#if searchResult.total > searchResult.limit}
-							<div class="mt-8">
-								<Pagination.Root
-									count={searchResult.total}
-									perPage={searchResult.limit}
-									{page}
-								>
-									{#snippet children({ pages, currentPage })}
-										<Pagination.Content>
-											<Pagination.Item>
-												<a href={buildPageUrl(currentPage - 1)}>
-													<Pagination.PrevButton>
-														<ChevronLeft class="h-4 w-4" />
-														<span class="hidden sm:block"
-															>{$t('app.search.prev')}</span
-														>
-													</Pagination.PrevButton>
-												</a>
-											</Pagination.Item>
-											{#each pages as page (page.key)}
-												{#if page.type === 'ellipsis'}
-													<Pagination.Item>
-														<Pagination.Ellipsis />
-													</Pagination.Item>
-												{:else}
-													<Pagination.Item>
-														<a href={buildPageUrl(page.value)}>
-															<Pagination.Link
-																{page}
-																isActive={currentPage ===
-																	page.value}
-															>
-																{page.value}
-															</Pagination.Link>
-														</a>
-													</Pagination.Item>
-												{/if}
-											{/each}
-											<Pagination.Item>
-												<a href={buildPageUrl(currentPage + 1)}>
-													<Pagination.NextButton>
-														<span class="hidden sm:block"
-															>{$t('app.search.next')}</span
-														>
-														<ChevronRight class="h-4 w-4" />
-													</Pagination.NextButton>
-												</a>
-											</Pagination.Item>
-										</Pagination.Content>
-									{/snippet}
-								</Pagination.Root>
-							</div>
-						{/if}
-					{:else}
-						<EmptyStateIcon
-							icon={SearchX}
-							header={$t('app.search.no_results_title')}
-							text={$t('app.search.no_results_text')}
-							buttonText={$t('app.search.clear_search')}
-							click={clearSearch}
-						/>
-					{/if}
-				{:else if !error}
-					<EmptyStateIcon
-						icon={Search}
-						header={$t('app.search.search_prompt_title')}
-						text={$t('app.search.search_prompt_text')}
-					/>
-				{/if}
 			</div>
-		</div>
+		{/if}
 	</form>
+
+	{#if error}
+		<Alert.Root variant="destructive" class="mt-3">
+			<CircleAlertIcon class="size-4" />
+			<Alert.Title>{$t('app.search.error')}</Alert.Title>
+			<Alert.Description>{error}</Alert.Description>
+		</Alert.Root>
+	{/if}
+
+	<div
+		class="mt-3 grid gap-3 lg:h-[calc(100vh-13rem)] lg:min-h-[32rem] lg:grid-cols-[14rem_minmax(18rem,26rem)_minmax(0,1fr)]"
+	>
+		<nav
+			class="hidden min-h-0 overflow-auto rounded-md border p-2 lg:block"
+			aria-label={$t('app.archived_emails_page.folders')}
+		>
+			{#each sourceTrees as source (source.id)}
+				<p class="truncate px-2 py-1.5 text-sm font-semibold" title={source.name}>
+					{source.name}
+				</p>
+				<FolderTree
+					nodes={source.tree}
+					selected={scopeSource === source.id ? (data.filterParams?.folder ?? null) : null}
+					onSelect={(path) => setScope(source.id, path)}
+				/>
+			{/each}
+		</nav>
+
+		<section class="flex min-h-0 flex-col rounded-md border">
+			{#if searchResult && searchResult.total > 0}
+				<div class="flex items-center justify-between gap-2 border-b px-3 py-2">
+					<span class="text-sm font-semibold"
+						>{$t('app.search_view.results')}
+						<span class="text-muted-foreground font-normal">{searchResult.total}</span
+						></span
+					>
+					<select
+						class="bg-background rounded-md border px-2 py-1 text-sm"
+						aria-label={$t('app.search_view.sort')}
+						bind:value={sort}
+						onchange={runSearch}
+					>
+						<option value="relevance">{$t('app.search_view.by_relevance')}</option>
+						<option value="date_desc">{$t('app.search_view.newest')}</option>
+						<option value="date_asc">{$t('app.search_view.oldest')}</option>
+					</select>
+				</div>
+				<ul class="min-h-0 flex-1 overflow-auto">
+					{#each searchResult.hits as hit (hit.id)}
+						<li class="border-b {openEmailId === hit.id ? 'bg-accent' : 'hover:bg-muted'}">
+							<a
+								class="block px-3 py-2 text-sm"
+								href={resultUrl(hit.id)}
+								aria-current={openEmailId === hit.id}
+								onclick={(event) => openInPane(event, hit.id)}
+							>
+								<MailListItem
+									sender={hit.fromName || hit.from}
+									subject={hit.subject}
+									date={hit.timestamp}
+									snippet={snippetFor(hit)}
+									folder={hit.path?.split('/').pop() ?? ''}
+									attachments={(hit.attachments ?? []).map((a) => a.filename)}
+									hasAttachments={hit.hasAttachments}
+									{terms}
+								/>
+							</a>
+						</li>
+					{/each}
+				</ul>
+				{#if searchResult.total > searchResult.limit}
+					<div class="flex items-center justify-between border-t px-3 py-2 text-sm">
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={page <= 1}
+							onclick={() => goto(buildPageUrl(page - 1), { noScroll: true })}
+						>
+							<ChevronLeft class="h-4 w-4" />
+							{$t('app.search.prev')}
+						</Button>
+						<span class="text-muted-foreground"
+							>{page} / {Math.ceil(searchResult.total / searchResult.limit)}</span
+						>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={page * searchResult.limit >= searchResult.total}
+							onclick={() => goto(buildPageUrl(page + 1), { noScroll: true })}
+						>
+							{$t('app.search.next')}
+							<ChevronRight class="h-4 w-4" />
+						</Button>
+					</div>
+				{/if}
+			{:else if searchResult}
+				<EmptyStateIcon
+					icon={SearchX}
+					header={$t('app.search.no_results_title')}
+					text={$t('app.search.no_results_text')}
+					buttonText={$t('app.search.clear_search')}
+					click={clearSearch}
+				/>
+			{:else if !error}
+				<EmptyStateIcon
+					icon={Search}
+					header={$t('app.search.search_prompt_title')}
+					text={$t('app.search.search_prompt_text')}
+				/>
+			{/if}
+		</section>
+
+		<div class="hidden min-h-0 lg:block">
+			<ReadingPane emailId={openEmailId} {terms} />
+		</div>
+	</div>
 </div>

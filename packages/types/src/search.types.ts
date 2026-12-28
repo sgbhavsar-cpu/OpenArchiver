@@ -46,6 +46,8 @@ export interface SearchFilters {
 	cc?: string[];
 	/** Bcc addresses to include, matched exactly. Unlike `to`, only the bcc field is checked. */
 	bcc?: string[];
+	/** Exact source folder path. */
+	folder?: string;
 }
 
 export interface SearchQuery {
