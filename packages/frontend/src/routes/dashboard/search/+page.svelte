@@ -26,6 +26,8 @@
 	import Search from 'lucide-svelte/icons/search';
 	import SearchX from 'lucide-svelte/icons/search-x';
 	import { formatDateTimeStore } from '$lib/stores/dateFormat.store';
+	import ReadingPane from '$lib/components/custom/ReadingPane.svelte';
+	import { parseSearchTerms } from '$lib/highlight';
 
 	let { data }: { data: PageData } = $props();
 	let searchResult = $derived(data.searchResult);
@@ -100,6 +102,27 @@
 		strategies.find((s) => s.value === matchingStrategy)?.label ??
 			$t('app.search.select_strategy')
 	);
+
+	// The terms of the search that produced these results, not what is being typed now.
+	const searchTerms = $derived(parseSearchTerms(data.keywords));
+	let openEmailId = $state<string | null>(null);
+
+	// A new search or page starts with nothing open.
+	$effect(() => {
+		data.searchResult;
+		openEmailId = null;
+	});
+
+	const resultUrl = (id: string) =>
+		`/dashboard/archived-emails/${id}` +
+		(data.keywords ? `?q=${encodeURIComponent(data.keywords)}` : '');
+
+	/** A plain click reads in the pane; narrow screens and modified clicks open the full page. */
+	const openInPane = (event: MouseEvent, id: string) => {
+		if (event.ctrlKey || event.metaKey || event.shiftKey || window.innerWidth < 1280) return;
+		event.preventDefault();
+		openEmailId = id;
+	};
 
 	let isMounted = $state(false);
 	onMount(() => {
@@ -222,7 +245,7 @@
 	<meta name="description" content={$t('app.search.description')} />
 </svelte:head>
 
-<div class="container mx-auto p-4 md:p-8">
+<div class="p-4 md:p-8 xl:ml-[calc(50%-48vw)] xl:w-[96vw] xl:p-0">
 	<h1 class="mb-4 text-2xl font-bold">{$t('app.search.email_search')}</h1>
 
 	<form onsubmit={(e) => handleSearch(e)}>
@@ -310,10 +333,22 @@
 							} as any)}
 						</p>
 
-						<div class="grid gap-4">
+						<div
+							class="grid gap-4 xl:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)] xl:items-start"
+						>
+						<div
+							class="grid min-w-0 content-start gap-3 break-words xl:max-h-[calc(100vh-18rem)] xl:min-h-[28rem] xl:overflow-auto xl:p-1"
+						>
 							{#each searchResult.hits as hit}
 								{@const _formatted = hit._formatted || {}}
-								<a href="/dashboard/archived-emails/{hit.id}" class="block">
+								<a
+									href={resultUrl(hit.id)}
+									class="block min-w-0 rounded-xl {openEmailId === hit.id
+										? 'ring-primary ring-2'
+										: ''}"
+									aria-current={openEmailId === hit.id}
+									onclick={(event) => openInPane(event, hit.id)}
+								>
 									<Card>
 										<CardHeader>
 											<CardTitle>
@@ -390,7 +425,7 @@
 										<CardContent class="space-y-2">
 											<!-- Body matches -->
 											{#if _formatted.body}
-												{#each getHighlightedSnippets(_formatted.body) as snippet}
+												{#each getHighlightedSnippets(_formatted.body, 50).slice(0, 1) as snippet}
 													<div
 														class="space-y-2 rounded-md bg-slate-100 p-2 dark:bg-slate-800"
 													>
@@ -467,6 +502,10 @@
 									</Card>
 								</a>
 							{/each}
+						</div>
+						<div class="sticky top-20 hidden h-[calc(100vh-18rem)] min-h-[28rem] xl:block">
+							<ReadingPane emailId={openEmailId} terms={searchTerms} />
+						</div>
 						</div>
 
 						{#if searchResult.total > searchResult.limit}

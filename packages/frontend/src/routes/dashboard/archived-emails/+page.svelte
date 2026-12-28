@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import * as Table from '$lib/components/ui/table';
 	import { Button } from '$lib/components/ui/button';
 	import * as Select from '$lib/components/ui/select';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -14,6 +13,10 @@
 	import { setAlert } from '$lib/components/custom/alert/alert-state.svelte';
 	import type { PaginatedArchivedEmails } from '@open-archiver/types';
 	import { formatDateTimeStore } from '$lib/stores/dateFormat.store';
+	import FolderTree from '$lib/components/custom/FolderTree.svelte';
+	import ReadingPane from '$lib/components/custom/ReadingPane.svelte';
+	import { buildFolderTree } from '$lib/folders';
+	import Paperclip from 'lucide-svelte/icons/paperclip';
 
 	let { data }: { data: PageData } = $props();
 
@@ -22,6 +25,35 @@
 	let selectedIngestionSourceId = $derived(data.selectedIngestionSourceId);
 
 	let selectedIds = $state<string[]>([]);
+	let openEmailId = $state<string | null>(null);
+
+	const folderTree = $derived(buildFolderTree(data.folders));
+	const selectedFolder = $derived(data.selectedFolder);
+	const totalInSource = $derived(data.folders.reduce((sum, f) => sum + f.count, 0));
+
+	/** List URL for the current source and folder. */
+	const listUrl = (folder: string | null, page = 1) => {
+		const params = new URLSearchParams({
+			ingestionSourceId: selectedIngestionSourceId ?? '',
+			folder: folder ?? '*',
+			page: String(page),
+			limit: String(archivedEmails.limit),
+		});
+		return `/dashboard/archived-emails?${params}`;
+	};
+
+	const handleFolderChange = (folder: string | null) => {
+		selectedIds = [];
+		openEmailId = null;
+		goto(listUrl(folder), { keepFocus: true, noScroll: true });
+	};
+
+	/** A plain click reads in the pane; narrow screens and modified clicks open the full page. */
+	const openInPane = (event: MouseEvent, id: string) => {
+		if (event.ctrlKey || event.metaKey || event.shiftKey || window.innerWidth < 1024) return;
+		event.preventDefault();
+		openEmailId = id;
+	};
 	let isBulkDeleteDialogOpen = $state(false);
 	let isBulkDeleting = $state(false);
 
@@ -32,6 +64,7 @@
 		archivedEmails = data.archivedEmails;
 		if (data.selectedIngestionSourceId !== previousSourceId) {
 			selectedIds = [];
+			openEmailId = null;
 			previousSourceId = data.selectedIngestionSourceId;
 		}
 	});
@@ -70,9 +103,10 @@
 				deletedIds.push(id);
 			}
 			selectedIds = [];
+			openEmailId = null;
 			isBulkDeleteDialogOpen = false;
 			await goto(
-				`/dashboard/archived-emails${selectedIngestionSourceId ? `?ingestionSourceId=${selectedIngestionSourceId}` : ''}`,
+				listUrl(selectedFolder),
 				{ invalidateAll: true }
 			);
 		} finally {
@@ -85,6 +119,7 @@
 	<title>{$t('app.archived_emails_page.title')} - OpenArchiver</title>
 </svelte:head>
 
+<div class="lg:ml-[calc(50%-48vw)] lg:w-[96vw]">
 <div class="mb-4 flex items-center justify-between">
 	<div class="flex items-center gap-4">
 		<h1 class="text-2xl font-bold">{$t('app.archived_emails_page.header')}</h1>
@@ -118,94 +153,99 @@
 	{/if}
 </div>
 
-<div class="rounded-md border">
-	<Table.Root>
-		<Table.Header>
-			<Table.Row>
-				<!-- plain <th> to avoid shadcn stripping right padding on checkbox cells -->
-				<th class="text-foreground h-10 w-12 px-2 text-left align-middle font-medium">
+<div
+	class="grid gap-3 lg:h-[calc(100vh-13rem)] lg:min-h-[32rem] lg:grid-cols-[14rem_minmax(18rem,24rem)_minmax(0,1fr)]"
+>
+	<nav
+		class="max-h-60 overflow-auto rounded-md border p-2 lg:max-h-none"
+		aria-label={$t('app.archived_emails_page.folders')}
+	>
+		<button
+			type="button"
+			class="flex w-full cursor-pointer justify-between rounded-md px-2 py-1.5 text-left text-sm {selectedFolder ===
+			null
+				? 'bg-accent font-semibold'
+				: 'hover:bg-muted'}"
+			onclick={() => handleFolderChange(null)}
+		>
+			<span>{$t('app.archived_emails_page.all_folders')}</span>
+			<span class="text-muted-foreground text-xs">{totalInSource}</span>
+		</button>
+		<FolderTree nodes={folderTree} selected={selectedFolder} onSelect={handleFolderChange} />
+	</nav>
+
+	<div class="flex min-h-0 flex-col rounded-md border">
+		<div class="flex items-center gap-3 border-b px-3 py-2">
+			<Checkbox
+				onCheckedChange={(checked) => {
+					if (checked) {
+						selectedIds = [
+							...selectedIds,
+							...allEmailIds.filter((id) => !selectedIds.includes(id)),
+						];
+					} else {
+						selectedIds = selectedIds.filter((id) => !allEmailIds.includes(id));
+					}
+				}}
+				checked={allCurrentPageSelected
+					? true
+					: ((someCurrentPageSelected ? 'indeterminate' : false) as any)}
+			/>
+			<span class="text-muted-foreground text-xs">{archivedEmails.total}</span>
+		</div>
+		<ul class="min-h-0 flex-1 overflow-auto">
+			{#each archivedEmails.items as email (email.id)}
+				<li
+					class="flex items-start gap-3 border-b px-3 py-2 text-sm {openEmailId === email.id
+						? 'bg-accent'
+						: 'hover:bg-muted'}"
+				>
 					<Checkbox
-						onCheckedChange={(checked) => {
-							if (checked) {
-								selectedIds = [
-									...selectedIds,
-									...allEmailIds.filter((id) => !selectedIds.includes(id)),
-								];
+						class="mt-0.5"
+						checked={selectedIds.includes(email.id)}
+						onCheckedChange={() => {
+							if (selectedIds.includes(email.id)) {
+								selectedIds = selectedIds.filter((id) => id !== email.id);
 							} else {
-								selectedIds = selectedIds.filter((id) => !allEmailIds.includes(id));
+								selectedIds = [...selectedIds, email.id];
 							}
 						}}
-						checked={allCurrentPageSelected
-							? true
-							: ((someCurrentPageSelected ? 'indeterminate' : false) as any)}
 					/>
-				</th>
-				<Table.Head>{$t('app.archived_emails_page.date')}</Table.Head>
-				<Table.Head>{$t('app.archived_emails_page.subject')}</Table.Head>
-				<Table.Head>{$t('app.archived_emails_page.sender')}</Table.Head>
-				<Table.Head>{$t('app.archived_emails_page.inbox')}</Table.Head>
-				<Table.Head>{$t('app.archived_emails_page.path')}</Table.Head>
-				<Table.Head class="text-right">{$t('app.archived_emails_page.actions')}</Table.Head>
-			</Table.Row>
-		</Table.Header>
-		<Table.Body class="text-sm">
-			{#if archivedEmails.items.length > 0}
-				{#each archivedEmails.items as email (email.id)}
-					<Table.Row>
-						<Table.Cell>
-							<Checkbox
-								checked={selectedIds.includes(email.id)}
-								onCheckedChange={() => {
-									if (selectedIds.includes(email.id)) {
-										selectedIds = selectedIds.filter((id) => id !== email.id);
-									} else {
-										selectedIds = [...selectedIds, email.id];
-									}
-								}}
-							/>
-						</Table.Cell>
-						<Table.Cell>{$formatDateTimeStore(email.sentAt)}</Table.Cell>
-
-						<Table.Cell>
-							<div class="max-w-100 truncate">
-								<a class="link" href={`/dashboard/archived-emails/${email.id}`}>
-									{email.subject}
-								</a>
-							</div>
-						</Table.Cell>
-						<Table.Cell>
-							{email.senderName || email.senderEmail}
-						</Table.Cell>
-						<Table.Cell>{email.userEmail}</Table.Cell>
-						<Table.Cell>
-							{#if email.path}
-								<span class="  bg-muted truncate rounded p-1.5 text-xs"
-									>{email.path}
-								</span>
-							{/if}
-						</Table.Cell>
-						<Table.Cell class="text-right">
-							<a href={`/dashboard/archived-emails/${email.id}`}>
-								<Button variant="outline">
-									{$t('app.archived_emails_page.view')}
-								</Button>
-							</a>
-						</Table.Cell>
-					</Table.Row>
-				{/each}
-			{:else}
-				<Table.Row>
-					<Table.Cell colspan={7} class="text-center"
-						>{$t('app.archived_emails_page.no_emails_found')}</Table.Cell
+					<a
+						class="block min-w-0 flex-1"
+						href={`/dashboard/archived-emails/${email.id}`}
+						aria-current={openEmailId === email.id}
+						onclick={(event) => openInPane(event, email.id)}
 					>
-				</Table.Row>
-			{/if}
-		</Table.Body>
-	</Table.Root>
+						<span class="flex items-center justify-between gap-2">
+							<span class="truncate font-semibold"
+								>{email.senderName || email.senderEmail}</span
+							>
+							{#if email.hasAttachments}
+								<Paperclip class="text-muted-foreground h-3.5 w-3.5 shrink-0" />
+							{/if}
+						</span>
+						<span class="block truncate">{email.subject}</span>
+						<span class="text-muted-foreground block text-xs"
+							>{$formatDateTimeStore(email.sentAt)}</span
+						>
+					</a>
+				</li>
+			{:else}
+				<li class="text-muted-foreground p-4 text-center text-sm">
+					{$t('app.archived_emails_page.no_emails_found')}
+				</li>
+			{/each}
+		</ul>
+	</div>
+
+	<div class="hidden min-h-0 lg:block">
+		<ReadingPane emailId={openEmailId} />
+	</div>
 </div>
 
 {#if archivedEmails.total > archivedEmails.limit}
-	<div class="mt-8">
+	<div class="mt-4">
 		<Pagination.Root
 			count={archivedEmails.total}
 			perPage={archivedEmails.limit}
@@ -215,9 +255,7 @@
 				<Pagination.Content>
 					<Pagination.Item>
 						<a
-							href={`/dashboard/archived-emails?ingestionSourceId=${selectedIngestionSourceId}&page=${
-								currentPage - 1
-							}&limit=${archivedEmails.limit}`}
+							href={listUrl(selectedFolder, currentPage - 1)}
 						>
 							<Pagination.PrevButton>
 								<ChevronLeft class="h-4 w-4" />
@@ -235,7 +273,7 @@
 						{:else}
 							<Pagination.Item>
 								<a
-									href={`/dashboard/archived-emails?ingestionSourceId=${selectedIngestionSourceId}&page=${page.value}&limit=${archivedEmails.limit}`}
+									href={listUrl(selectedFolder, page.value)}
 								>
 									<Pagination.Link {page} isActive={currentPage === page.value}>
 										{page.value}
@@ -246,9 +284,7 @@
 					{/each}
 					<Pagination.Item>
 						<a
-							href={`/dashboard/archived-emails?ingestionSourceId=${selectedIngestionSourceId}&page=${
-								currentPage + 1
-							}&limit=${archivedEmails.limit}`}
+							href={listUrl(selectedFolder, currentPage + 1)}
 						>
 							<Pagination.NextButton>
 								<span class="hidden sm:block"
@@ -263,6 +299,8 @@
 		</Pagination.Root>
 	</div>
 {/if}
+
+</div>
 
 <!-- Bulk delete confirmation -->
 <Dialog.Root bind:open={isBulkDeleteDialogOpen}>

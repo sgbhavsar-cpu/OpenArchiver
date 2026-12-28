@@ -69,6 +69,35 @@ export const createArchivedEmailRouter = (
 
 	/**
 	 * @openapi
+	 * /v1/archived-emails/ingestion-source/{ingestionSourceId}/folders:
+	 *   get:
+	 *     summary: List the folders of an ingestion source with email counts
+	 *     operationId: getArchivedEmailFolders
+	 *     tags:
+	 *       - Archived Emails
+	 *     security:
+	 *       - bearerAuth: []
+	 *       - apiKeyAuth: []
+	 *     parameters:
+	 *       - name: ingestionSourceId
+	 *         in: path
+	 *         required: true
+	 *         schema:
+	 *           type: string
+	 *     responses:
+	 *       '200':
+	 *         description: Folder paths and counts the caller may read.
+	 *       '401':
+	 *         $ref: '#/components/responses/Unauthorized'
+	 */
+	router.get(
+		'/ingestion-source/:ingestionSourceId/folders',
+		requirePermission('read', 'archive'),
+		archivedEmailController.getFolders
+	);
+
+	/**
+	 * @openapi
 	 * /v1/archived-emails/{id}:
 	 *   get:
 	 *     summary: Get a single archived email

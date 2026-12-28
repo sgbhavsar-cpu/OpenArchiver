@@ -1,4 +1,4 @@
-import { count, desc, eq, asc, and, inArray, ne } from 'drizzle-orm';
+import { count, desc, eq, asc, and, inArray, ne, or, isNull } from 'drizzle-orm';
 import { db } from '../database';
 import {
 	archivedEmails,
@@ -56,7 +56,9 @@ export class ArchivedEmailService {
 		ingestionSourceId: string,
 		page: number,
 		limit: number,
-		userId: string
+		userId: string,
+		/** Exact folder path; '' means emails with no folder; omitted means every folder. */
+		folder?: string
 	): Promise<PaginatedArchivedEmails> {
 		const offset = (page - 1) * limit;
 		const { drizzleFilter } = await FilterBuilder.create(userId, 'archive', 'read');
@@ -64,7 +66,13 @@ export class ArchivedEmailService {
 		// Expand to the full merge group so emails from children appear when browsing a root source
 		const groupIds = await IngestionService.findGroupSourceIds(ingestionSourceId);
 		const sourceFilter = IngestionService.groupScopeFilter(groupIds);
-		const where = and(sourceFilter, drizzleFilter);
+		const folderFilter =
+			folder === undefined
+				? undefined
+				: folder === ''
+					? or(isNull(archivedEmails.path), eq(archivedEmails.path, ''))
+					: eq(archivedEmails.path, folder);
+		const where = and(sourceFilter, drizzleFilter, folderFilter);
 
 		const countQuery = db
 			.select({
@@ -105,6 +113,26 @@ export class ArchivedEmailService {
 			page,
 			limit,
 		};
+	}
+
+	/**
+	 * Folder paths of a source with their email counts, limited to what the user may read.
+	 */
+	public static async getFolders(
+		ingestionSourceId: string,
+		userId: string
+	): Promise<{ path: string; count: number }[]> {
+		const { drizzleFilter } = await FilterBuilder.create(userId, 'archive', 'read');
+		const groupIds = await IngestionService.findGroupSourceIds(ingestionSourceId);
+
+		const rows = await db
+			.select({ path: archivedEmails.path, count: count(archivedEmails.id) })
+			.from(archivedEmails)
+			.leftJoin(ingestionSources, eq(archivedEmails.ingestionSourceId, ingestionSources.id))
+			.where(and(IngestionService.groupScopeFilter(groupIds), drizzleFilter))
+			.groupBy(archivedEmails.path);
+
+		return rows.map((row) => ({ path: row.path ?? '', count: row.count }));
 	}
 
 	/**

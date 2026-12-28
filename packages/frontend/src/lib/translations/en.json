@@ -675,7 +675,15 @@
 			"generated_title": "API Key Generated",
 			"generated_message": "Your API key is generated, please copy and save it in a secure place. This key will only be shown once."
 		},
+		"reading_pane": {
+			"empty": "Select an email to read it here",
+			"open_full": "Open full page",
+			"load_error": "Could not load this email.",
+			"download_error": "Could not download the attachment."
+		},
 		"archived_emails_page": {
+			"folders": "Folders",
+			"all_folders": "All folders",
 			"title": "Archived emails",
 			"header": "Archived Emails",
 			"select_ingestion_source": "Select an ingestion source",

@@ -20,11 +20,29 @@ export class ArchivedEmailController {
 				ingestionSourceId,
 				page,
 				limit,
-				userId
+				userId,
+				typeof req.query.folder === 'string' ? req.query.folder : undefined
 			);
 			return res.status(200).json(result);
 		} catch (error) {
 			console.error('Get archived emails error:', error);
+			return res.status(500).json({ message: req.t('errors.internalServerError') });
+		}
+	};
+
+	public getFolders = async (req: Request, res: Response): Promise<Response> => {
+		try {
+			const userId = req.user?.sub;
+			if (!userId) {
+				return res.status(401).json({ message: req.t('errors.unauthorized') });
+			}
+			const folders = await ArchivedEmailService.getFolders(
+				req.params.ingestionSourceId,
+				userId
+			);
+			return res.status(200).json(folders);
+		} catch (error) {
+			console.error('Get folders error:', error);
 			return res.status(500).json({ message: req.t('errors.internalServerError') });
 		}
 	};

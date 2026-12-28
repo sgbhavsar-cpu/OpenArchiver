@@ -27,6 +27,7 @@
 		FileDown,
 	} from 'lucide-svelte';
 	import { page } from '$app/state';
+	import { parseSearchTerms } from '$lib/highlight';
 	import { enhance } from '$app/forms';
 	import { formatDateStore, formatDateTimeStore } from '$lib/stores/dateFormat.store';
 	import type { LegalHold, EmailLegalHoldInfo } from '@open-archiver/types';
@@ -355,7 +356,10 @@
 						</div>
 						<div>
 							<h3 class="font-semibold">{$t('app.archive.email_preview')}</h3>
-							<EmailPreview raw={email.raw} />
+							<EmailPreview
+								raw={email.raw}
+								terms={parseSearchTerms(page.url.searchParams.get('q'))}
+							/>
 						</div>
 						{#if email.attachments && email.attachments.length > 0}
 							<div>

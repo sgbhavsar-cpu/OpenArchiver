@@ -3,12 +3,35 @@
 	import type { Buffer } from 'buffer';
 	import { t } from '$lib/translations';
 	import { encode } from 'html-entities';
+	import { highlightDocument } from '$lib/highlight';
 
 	let {
 		raw,
 		rawHtml,
-	}: { raw?: Buffer | { type: 'Buffer'; data: number[] } | undefined; rawHtml?: string } =
-		$props();
+		terms = [],
+		fill = false,
+	}: {
+		raw?: Buffer | { type: 'Buffer'; data: number[] } | undefined;
+		rawHtml?: string;
+		/** Search terms to highlight in the body. */
+		terms?: string[];
+		/** Take the parent's full height instead of the fixed preview height. */
+		fill?: boolean;
+	} = $props();
+
+	let frame = $state<HTMLIFrameElement>();
+
+	/** Highlights the matches in the loaded email and scrolls the frame to the first one. */
+	function highlightFrame() {
+		const doc = frame?.contentDocument;
+		const view = frame?.contentWindow;
+		if (!doc || !view) return;
+		const first = highlightDocument(doc, terms);
+		if (first) {
+			// Scrolls the frame only; scrollIntoView() would move the whole page too.
+			view.scrollTo(0, first.getBoundingClientRect().top + view.scrollY - 80);
+		}
+	}
 
 	let parsedEmail: Email | null = $state(null);
 	let isLoading = $state(true);
@@ -99,14 +122,17 @@
 	});
 </script>
 
-<div class="mt-2 rounded-md border bg-white p-4">
+<div class={fill ? 'h-full bg-white p-2' : 'mt-2 rounded-md border bg-white p-4'}>
 	{#if isLoading}
 		<p>{$t('app.components.email_preview.loading')}</p>
 	{:else if emailHtml()}
 		<iframe
 			title={$t('app.archive.email_preview')}
 			srcdoc={emailHtml()}
-			class="h-[600px] w-full border-none"
+			sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+			bind:this={frame}
+			onload={highlightFrame}
+			class="{fill ? 'h-full' : 'h-[600px]'} w-full border-none"
 		></iframe>
 	{:else if raw}
 		<p>{$t('app.components.email_preview.render_error')}</p>
