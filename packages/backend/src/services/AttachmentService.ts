@@ -1,17 +1,25 @@
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type {
 	AttachmentAnalytics,
+	AttachmentCopies,
 	AttachmentFile,
 	AttachmentFileList,
 	AttachmentSort,
 	AttachmentType,
 	EmailDocument,
 	EmailListFilters,
+	RemovedFileList,
 	SizeCount,
 	User,
 } from '@open-archiver/types';
 import { db } from '../database';
-import { archivedEmails, attachments, emailAttachments, ingestionSources } from '../database/schema';
+import {
+	archivedEmails,
+	attachments,
+	emailAttachments,
+	ingestionSources,
+	removedAttachments,
+} from '../database/schema';
 import { checkDeletionEnabled } from '../helpers/deletionGuard';
 import { RetentionHook } from '../hooks/RetentionHook';
 import { indexingQueue } from '../jobs/queues';
@@ -215,13 +223,72 @@ export class AttachmentService {
 		};
 	}
 
+	/** Where the same content is stored. */
+	public static async copies(id: string): Promise<AttachmentCopies | null> {
+		const [file] = await db.select().from(attachments).where(eq(attachments.id, id));
+		if (!file) return null;
+		const rows = await rowsOf(sql`select s.name, count(distinct ea.email_id)::int as emails
+			from attachments a
+			join email_attachments ea on ea.attachment_id = a.id
+			join archived_emails e on e.id = ea.email_id
+			join ingestion_sources s on s.id = e.ingestion_source_id
+			where a.content_hash_sha256 = ${file.contentHashSha256}
+			group by s.id order by s.name`);
+		return {
+			emails: rows.reduce((total, row) => total + row.emails, 0),
+			sources: rows.map((row) => ({ name: row.name, emails: row.emails })),
+		};
+	}
+
+	/** The files removed from emails the caller may see, newest removal first. */
+	public static async listRemoved(
+		userId: string,
+		query: AttachmentQuery
+	): Promise<RemovedFileList> {
+		const page = Math.max(1, query.page ?? 1);
+		const visible = await visibleEmails(userId, query.sourceId, query);
+		const like = query.q ? `%${query.q.replace(/[\\%_]/g, '\\$&')}%` : undefined;
+		const from = sql`from removed_attachments r join (${visible}) as v on v.id = r.email_id
+			${
+				like
+					? sql`where concat_ws(' ', r.filename, r.reason, v.sender, v.sender_name, v.subject) ilike ${like}`
+					: sql``
+			}`;
+		const [[totals], rows] = await Promise.all([
+			rowsOf(sql`select count(*) as total ${from}`),
+			rowsOf(sql`select r.*, v.sender, v.subject, v.sent_at, v.source_name ${from}
+				order by r.removed_at desc, r.id
+				limit ${this.PAGE_SIZE} offset ${(page - 1) * this.PAGE_SIZE}`),
+		]);
+		return {
+			items: rows.map((row) => ({
+				id: row.id,
+				filename: row.filename,
+				sizeBytes: Number(row.size_bytes),
+				reason: row.reason,
+				removedBy: row.removed_by,
+				removedAt: new Date(row.removed_at).toISOString(),
+				emailId: row.email_id,
+				subject: row.subject,
+				sender: row.sender,
+				sentAt: new Date(row.sent_at).toISOString(),
+				sourceName: row.source_name,
+			})),
+			total: Number(totals.total),
+			page,
+			pageSize: this.PAGE_SIZE,
+		};
+	}
+
 	/**
-	 * Takes the file's text out of the search documents, before the removal is reported done.
-	 * Edited in place rather than re-indexed by a queued job: with two removals from one email in
-	 * quick succession, the older job could finish last and put the removed text back.
+	 * Takes the file's text out of the search documents, before the removal is reported done. The
+	 * name stays, marked as removed, so the email can still be found by it. Edited in place rather
+	 * than re-indexed by a queued job: with two removals from one email in quick succession, the
+	 * older job could finish last and put the removed text back.
 	 */
-	private static async removeFromIndex(emailIds: string[], filename: string): Promise<void> {
+	private static async removeFromIndex(emailIds: string[], filenames: string[]): Promise<void> {
 		const search = new SearchService();
+		const gone = new Set(filenames);
 		for (let i = 0; i < emailIds.length; i += 500) {
 			const ids = emailIds.slice(i, i + 500);
 			const rebuild = new Set<string>();
@@ -231,30 +298,29 @@ export class AttachmentService {
 					attributesToRetrieve: ['id', 'attachments'],
 					limit: ids.length,
 				});
-				// Another file of the same name stays on some emails: their documents cannot be
-				// edited by name, so they are built again from what is still linked.
-				const sameName = await db
-					.select({ emailId: emailAttachments.emailId })
+				const linked = await db
+					.select({ emailId: emailAttachments.emailId, filename: attachments.filename })
 					.from(emailAttachments)
 					.innerJoin(attachments, eq(emailAttachments.attachmentId, attachments.id))
-					.where(
-						and(
-							inArray(emailAttachments.emailId, ids),
-							eq(attachments.filename, filename)
-						)
-					);
-				const shared = new Set(sameName.map((row) => row.emailId));
+					.where(inArray(emailAttachments.emailId, ids));
 				const updates = [];
 				for (const hit of hits) {
-					const kept = (hit.attachments ?? []).filter((f) => f.filename !== filename);
-					if (shared.has(hit.id)) rebuild.add(hit.id);
-					else {
-						updates.push({
-							id: hit.id,
-							attachments: kept,
-							hasAttachments: kept.length > 0,
-						});
+					const kept = linked.filter((l) => l.emailId === hit.id);
+					// Another file of the same name stays: the document cannot be edited by
+					// name, so it is built again from what is still linked.
+					if (kept.some((l) => gone.has(l.filename))) {
+						rebuild.add(hit.id);
+						continue;
 					}
+					updates.push({
+						id: hit.id,
+						attachments: (hit.attachments ?? []).map((a) =>
+							gone.has(a.filename)
+								? { filename: a.filename, content: '', removed: true }
+								: a
+						),
+						hasAttachments: kept.length > 0,
+					});
 				}
 				if (updates.length) {
 					const task = await search.updateDocuments('emails', updates);
@@ -277,56 +343,99 @@ export class AttachmentService {
 	}
 
 	/**
-	 * Deletes one file from every email that carries it. The emails stay, without it.
+	 * Deletes a file from every email that carries it, leaving a note on each. With `allSources`
+	 * every stored copy of the same content goes, whatever it is named. The emails stay.
 	 * Returns how many emails lost it, or null when there is no such file.
 	 */
-	public static async remove(id: string, actor: User, actorIp: string): Promise<number | null> {
+	public static async remove(
+		id: string,
+		actor: User,
+		actorIp: string,
+		reason: string,
+		allSources = false
+	): Promise<number | null> {
 		checkDeletionEnabled();
 		const [file] = await db.select().from(attachments).where(eq(attachments.id, id));
 		if (!file) return null;
 
+		const files = allSources
+			? await db
+					.select()
+					.from(attachments)
+					.where(eq(attachments.contentHashSha256, file.contentHashSha256))
+			: [file];
+		const fileIds = files.map((f) => f.id);
 		const links = await db
-			.select({ emailId: emailAttachments.emailId })
+			.select({
+				emailId: emailAttachments.emailId,
+				attachmentId: emailAttachments.attachmentId,
+			})
 			.from(emailAttachments)
-			.where(eq(emailAttachments.attachmentId, id));
-		for (const { emailId } of links) {
+			.where(inArray(emailAttachments.attachmentId, fileIds));
+		const emailIds = [...new Set(links.map((link) => link.emailId))];
+		for (const emailId of emailIds) {
 			if (!(await RetentionHook.canDelete(emailId))) {
 				throw new Error('Deletion blocked by retention policy (Legal Hold or similar).');
 			}
 		}
 
+		const byId = new Map(files.map((f) => [f.id, f]));
 		await db.transaction(async (tx) => {
-			await tx.delete(emailAttachments).where(eq(emailAttachments.attachmentId, id));
-			await tx.delete(attachments).where(eq(attachments.id, id));
-			for (const { emailId } of links) {
+			for (let i = 0; i < links.length; i += 500) {
+				await tx.insert(removedAttachments).values(
+					links.slice(i, i + 500).map((link) => {
+						const gone = byId.get(link.attachmentId)!;
+						return {
+							emailId: link.emailId,
+							filename: gone.filename,
+							sizeBytes: gone.sizeBytes,
+							contentHashSha256: gone.contentHashSha256,
+							reason,
+							removedBy: actor.email,
+						};
+					})
+				);
+			}
+			await tx.delete(emailAttachments).where(inArray(emailAttachments.attachmentId, fileIds));
+			await tx.delete(attachments).where(inArray(attachments.id, fileIds));
+			for (const emailId of emailIds) {
 				await tx.execute(sql`update archived_emails set
 					has_attachments = exists (select 1 from email_attachments where email_id = ${emailId})
 					where id = ${emailId}`);
 			}
 		});
 
-		const [shared] = await db
-			.select({ id: attachments.id })
-			.from(attachments)
-			.where(eq(attachments.storagePath, file.storagePath))
-			.limit(1);
-		if (!shared) {
-			await new StorageService()
-				.delete(file.storagePath)
-				.catch((error) => logger.error({ error, id }, 'Failed to delete attachment file'));
+		const storage = new StorageService();
+		for (const storagePath of new Set(files.map((f) => f.storagePath))) {
+			const [shared] = await db
+				.select({ id: attachments.id })
+				.from(attachments)
+				.where(eq(attachments.storagePath, storagePath))
+				.limit(1);
+			if (!shared) {
+				await storage
+					.delete(storagePath)
+					.catch((error) => logger.error({ error, id }, 'Failed to delete attachment file'));
+			}
 		}
 		await this.removeFromIndex(
-			links.map((link) => link.emailId),
-			file.filename
+			emailIds,
+			files.map((f) => f.filename)
 		);
 		await new AuditService().createAuditLog({
 			actorIdentifier: actor.id,
 			actionType: 'DELETE',
 			targetType: 'ArchivedEmail',
-			targetId: links[0]?.emailId ?? id,
+			targetId: emailIds[0] ?? id,
 			actorIp,
-			details: { reason: 'AttachmentRemoved', filename: file.filename, emails: links.length },
+			details: {
+				reason: 'AttachmentRemoved',
+				note: reason,
+				filename: file.filename,
+				emails: emailIds.length,
+				allSources,
+			},
 		});
-		return links.length;
+		return emailIds.length;
 	}
 }

@@ -93,6 +93,8 @@ export interface EmailDocument {
 	attachments: {
 		filename: string;
 		content: string; // Extracted text from the attachment
+		/** The file was removed; its name stays searchable. */
+		removed?: boolean;
 	}[];
 	timestamp: number;
 	ingestionSourceId: string;

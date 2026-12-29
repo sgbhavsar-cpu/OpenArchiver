@@ -351,6 +351,13 @@
       "when": 1798562800722,
       "tag": "0049_attachment_hash_index",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798566157682,
+      "tag": "0050_removed_attachments",
+      "breakpoints": true
     }
   ]
 }

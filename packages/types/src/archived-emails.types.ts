@@ -1,3 +1,4 @@
+import type { RemovedAttachment } from './attachments.types';
 /**
  * Represents a single recipient of an email.
  */
@@ -52,6 +53,7 @@ export interface ArchivedEmail {
 	isJournaled: boolean | null;
 	archivedAt: Date;
 	attachments?: Attachment[];
+	removedAttachments?: RemovedAttachment[];
 	raw?: Buffer;
 	thread?: ThreadEmail[];
 	path: string | null;

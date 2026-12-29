@@ -11,6 +11,7 @@
 	import EmailPreview from './EmailPreview.svelte';
 	import Highlight from './Highlight.svelte';
 	import Avatar from './Avatar.svelte';
+	import RemovedAttachments from './RemovedAttachments.svelte';
 	import PostalMime, { type Address } from 'postal-mime';
 	import type { ArchivedEmail } from '@open-archiver/types';
 
@@ -172,6 +173,11 @@
 						</li>
 					{/each}
 				</ul>
+			{/if}
+			{#if email.removedAttachments?.length}
+				<div class="max-h-24 overflow-y-auto pt-1">
+					<RemovedAttachments files={email.removedAttachments} {terms} />
+				</div>
 			{/if}
 		</div>
 		<div class="min-h-0 flex-1">

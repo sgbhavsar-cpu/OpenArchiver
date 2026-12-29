@@ -2,7 +2,7 @@ import { count, countDistinct, desc, eq, asc, and, inArray, ne, or, isNull, sql,
 import { db } from '../database';
 import {
 	archivedEmails,
-	attachments,
+	attachments, removedAttachments,
 	emailAttachments,
 	ingestionSources,
 } from '../database/schema';
@@ -476,6 +476,22 @@ export class ArchivedEmailService {
 			tags: (email.tags as string[] | null) || null,
 			path: email.path || null,
 		};
+
+		const removed = await db
+			.select()
+			.from(removedAttachments)
+			.where(eq(removedAttachments.emailId, emailId))
+			.orderBy(asc(removedAttachments.filename));
+		Object.assign(mappedEmail, {
+			removedAttachments: removed.map((r) => ({
+				id: r.id,
+				filename: r.filename,
+				sizeBytes: r.sizeBytes,
+				reason: r.reason,
+				removedBy: r.removedBy,
+				removedAt: r.removedAt.toISOString(),
+			})),
+		});
 
 		if (email.hasAttachments) {
 			const emailAttachmentsResult = await db

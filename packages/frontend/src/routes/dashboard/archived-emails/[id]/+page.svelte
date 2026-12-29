@@ -2,6 +2,7 @@
 	import type { ActionData, PageData } from './$types';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
+	import RemovedAttachments from '$lib/components/custom/RemovedAttachments.svelte';
 	import EmailPreview from '$lib/components/custom/EmailPreview.svelte';
 	import EmailThread from '$lib/components/custom/EmailThread.svelte';
 	import { api } from '$lib/api.client';
@@ -391,6 +392,12 @@
 										</li>
 									{/each}
 								</ul>
+							</div>
+						{/if}
+						{#if email.removedAttachments?.length}
+							<div class="space-y-2">
+								<h3 class="font-semibold">{$t('app.attachments.removed_heading')}</h3>
+								<RemovedAttachments files={email.removedAttachments} />
 							</div>
 						{/if}
 						{#if embeddedAttachments.length > 0 && (!email.attachments || email.attachments.length === 0)}

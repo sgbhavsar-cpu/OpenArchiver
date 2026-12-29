@@ -329,7 +329,11 @@
 									date={hit.timestamp}
 									snippet={snippetFor(hit)}
 									folder={hit.path?.split('/').pop() ?? ''}
-									attachments={(hit.attachments ?? []).map((a) => a.filename)}
+									attachments={(hit.attachments ?? []).map((a) =>
+										a.removed
+											? $t('app.attachments.removed_name', { name: a.filename } as never)
+											: a.filename
+									)}
 									hasAttachments={hit.hasAttachments}
 									{terms}
 								/>

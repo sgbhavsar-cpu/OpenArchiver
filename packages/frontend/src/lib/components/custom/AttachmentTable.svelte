@@ -9,7 +9,7 @@
 	import Download from 'lucide-svelte/icons/download';
 	import Mail from 'lucide-svelte/icons/mail';
 	import Trash from 'lucide-svelte/icons/trash-2';
-	import type { AttachmentFile } from '@open-archiver/types';
+	import type { AttachmentCopies, AttachmentFile } from '@open-archiver/types';
 
 	let { files }: { files: AttachmentFile[] } = $props();
 
@@ -18,6 +18,29 @@
 
 	let pending = $state<AttachmentFile | null>(null);
 	let removing = $state(false);
+
+	const REASONS = ['installer', 'not_business', 'too_large', 'duplicate', 'sensitive', 'other'];
+	let reason = $state('');
+	let otherReason = $state('');
+	let allSources = $state(false);
+	let copies = $state<AttachmentCopies | null>(null);
+
+	/** The note users will read: the chosen reason, or the typed one. */
+	const note = $derived(
+		reason === 'other' ? otherReason.trim() : reason ? tr(`reason_${reason}`) : ''
+	);
+	const elsewhere = $derived(copies !== null && pending !== null && copies.emails > pending.emails);
+	const affected = $derived(allSources && copies ? copies.emails : (pending?.emails ?? 0));
+
+	async function ask(file: AttachmentFile) {
+		pending = file;
+		reason = otherReason = '';
+		allSources = false;
+		copies = null;
+		const res = await api(`/attachments/${file.id}/copies`);
+		// Without permission to remove there is nothing to offer; the removal itself says why.
+		if (res.ok && pending?.id === file.id) copies = await res.json();
+	}
 
 	const showError = (title: string, message: string) =>
 		setAlert({ type: 'error', title, message, duration: 5000, show: true });
@@ -41,7 +64,11 @@
 		if (!pending) return;
 		removing = true;
 		try {
-			const res = await api(`/attachments/${pending.id}`, { method: 'DELETE' });
+			const res = await api(`/attachments/${pending.id}`, {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ reason: note, allSources }),
+			});
 			if (!res.ok) throw new Error((await res.json()).message);
 			pending = null;
 			await invalidateAll();
@@ -112,7 +139,7 @@
 							class="{action} hover:text-destructive"
 							title={tr('remove')}
 							aria-label="{tr('remove')}: {file.filename}"
-							onclick={() => (pending = file)}><Trash class="h-4 w-4" /></button
+							onclick={() => ask(file)}><Trash class="h-4 w-4" /></button
 						>
 					</td>
 				</tr>
@@ -135,12 +162,43 @@
 					{tr('remove_description', {
 						name: pending.filename,
 						size: formatBytes(pending.sizeBytes, 1),
-						count: pending.emails.toLocaleString(),
+						count: affected.toLocaleString(),
 					})}
 				</Dialog.Description>
 			</Dialog.Header>
+			<div class="space-y-3 text-sm">
+				<label class="block space-y-1">
+					<span class="font-medium">{tr('reason')}</span>
+					<select class="bg-background h-9 w-full rounded-md border px-2" bind:value={reason}>
+						<option value="" disabled>{tr('choose_reason')}</option>
+						{#each REASONS as option (option)}
+							<option value={option}>{tr(`reason_${option}`)}</option>
+						{/each}
+					</select>
+				</label>
+				{#if reason === 'other'}
+					<input
+						class="bg-background h-9 w-full rounded-md border px-2"
+						maxlength="200"
+						aria-label={tr('other_reason')}
+						placeholder={tr('other_reason')}
+						bind:value={otherReason}
+					/>
+				{/if}
+				{#if elsewhere && copies}
+					<label class="flex cursor-pointer items-start gap-2">
+						<input type="checkbox" class="mt-1" bind:checked={allSources} />
+						<span>
+							{tr('all_copies', { count: copies.emails.toLocaleString() })}
+							<span class="text-muted-foreground block text-xs">
+								{copies.sources.map((s) => `${s.name}: ${s.emails}`).join(' · ')}
+							</span>
+						</span>
+					</label>
+				{/if}
+			</div>
 			<Dialog.Footer class="sm:justify-start">
-				<Button variant="destructive" disabled={removing} onclick={remove}>
+				<Button variant="destructive" disabled={removing || !note} onclick={remove}>
 					{removing ? tr('removing') : tr('remove_yes')}
 				</Button>
 				<Button variant="secondary" disabled={removing} onclick={() => (pending = null)}>

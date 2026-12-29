@@ -9,7 +9,12 @@ import { SearchService } from './SearchService';
 import { StorageService } from './StorageService';
 import { extractText } from '../helpers/textExtractor';
 import { DatabaseService } from './DatabaseService';
-import { archivedEmails, attachments, emailAttachments } from '../database/schema';
+import {
+	archivedEmails,
+	attachments,
+	emailAttachments,
+	removedAttachments,
+} from '../database/schema';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { streamToBuffer } from '../helpers/streamToBuffer';
 import { truncateToBytes } from '../helpers/truncateToBytes';
@@ -517,6 +522,11 @@ export class IndexingService {
 		} else {
 			attachmentContents = [];
 		}
+		// Removed files keep their names in the index, so the email can still be found by them.
+		const removed = await this.dbService.db
+			.select({ filename: removedAttachments.filename })
+			.from(removedAttachments)
+			.where(eq(removedAttachments.emailId, email.id));
 
 		const recipients = email.recipients as DbRecipients;
 		// console.log('email.userEmail', email.userEmail);
@@ -530,7 +540,10 @@ export class IndexingService {
 			bcc: recipients.bcc?.map((r) => r.address) || [],
 			subject: email.subject || '',
 			body: emailBodyText,
-			attachments: attachmentContents,
+			attachments: [
+				...attachmentContents,
+				...removed.map(({ filename }) => ({ filename, content: '', removed: true })),
+			],
 			timestamp: new Date(email.sentAt).getTime(),
 			ingestionSourceId: email.ingestionSourceId,
 			hasAttachments: !!email.hasAttachments,
@@ -740,6 +753,7 @@ export class IndexingService {
 				? doc.attachments.map((a) => ({
 						filename: sanitizeText(a?.filename || ''),
 						content: truncateToBytes(sanitizeText(a?.content || ''), maxTextBytes),
+						...(a?.removed && { removed: true }),
 					}))
 				: [],
 			timestamp: typeof doc.timestamp === 'number' ? doc.timestamp : Date.now(),

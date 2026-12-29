@@ -71,6 +71,29 @@ export const createAttachmentRouter = (authService: AuthService): Router => {
 	);
 
 	router.get(
+		'/removed',
+		requirePermission('read', 'archive'),
+		handle(async (req, res) => {
+			const query = readQuery(req);
+			if (!query) return res.status(400).json({ message: req.t('search.invalidParam') });
+			res.json(await AttachmentService.listRemoved(req.user!.sub!, query));
+		})
+	);
+
+	router.get(
+		'/:id/copies',
+		requirePermission('manage', 'all', 'user.requiresSuperAdminRole'),
+		handle(async (req, res) => {
+			if (!UUID.test(req.params.id)) {
+				return res.status(400).json({ message: req.t('search.invalidParam') });
+			}
+			const copies = await AttachmentService.copies(req.params.id);
+			if (!copies) return res.status(404).json({ message: req.t('errors.notFound') });
+			res.json(copies);
+		})
+	);
+
+	router.get(
 		'/analytics',
 		requirePermission('read', 'archive'),
 		handle(async (req, res) => {
@@ -98,9 +121,19 @@ export const createAttachmentRouter = (authService: AuthService): Router => {
 			if (!UUID.test(req.params.id)) {
 				return res.status(400).json({ message: req.t('search.invalidParam') });
 			}
+			const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+			if (!reason || reason.length > 200) {
+				return res.status(400).json({ message: req.t('search.invalidParam') });
+			}
 			const actor = await new UserService().findById(req.user!.sub!);
 			if (!actor) return res.status(401).json({ message: req.t('errors.unauthorized') });
-			const emails = await AttachmentService.remove(req.params.id, actor, req.ip || 'unknown');
+			const emails = await AttachmentService.remove(
+				req.params.id,
+				actor,
+				req.ip || 'unknown',
+				reason,
+				req.body.allSources === true
+			);
 			if (emails === null) return res.status(404).json({ message: req.t('errors.notFound') });
 			res.json({ emails });
 		})

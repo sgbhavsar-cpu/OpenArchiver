@@ -40,6 +40,38 @@ export interface AttachmentFileList {
 	pageSize: number;
 }
 
+/** The note left on an email after a file was removed from it. */
+export interface RemovedAttachment {
+	id: string;
+	filename: string;
+	sizeBytes: number;
+	reason: string;
+	removedBy: string;
+	removedAt: string;
+}
+
+/** A removal note with the email it is on, for the list of removed files. */
+export interface RemovedFile extends RemovedAttachment {
+	emailId: string;
+	subject: string | null;
+	sender: string;
+	sentAt: string;
+	sourceName: string;
+}
+
+export interface RemovedFileList {
+	items: RemovedFile[];
+	total: number;
+	page: number;
+	pageSize: number;
+}
+
+/** Where the same content is stored, shown before removing it from all sources. */
+export interface AttachmentCopies {
+	emails: number;
+	sources: { name: string; emails: number }[];
+}
+
 export interface SizeCount {
 	key: string;
 	count: number;
