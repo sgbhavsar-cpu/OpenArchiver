@@ -37,6 +37,7 @@
 					href: '/dashboard/archived-emails',
 					label: $t('app.layout.archived_emails'),
 				},
+				{ href: '/dashboard/cleanup', label: $t('app.cleanup.title') },
 				{
 					href: '/dashboard/ingestions/journaling',
 					label: $t('app.journaling.title'),

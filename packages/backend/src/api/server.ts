@@ -27,6 +27,7 @@ import { integrityRoutes } from './routes/integrity.routes';
 import { createJobsRouter } from './routes/jobs.routes';
 import { createIndexAdminRouter } from './routes/index-admin.routes';
 import { createSeatsRouter } from './routes/seats.routes';
+import { createCleanupRouter } from './routes/cleanup.routes';
 import { AuthService } from '../services/AuthService';
 import { AuditService } from '../services/AuditService';
 import { mfaService } from '../services/MfaService';
@@ -144,6 +145,7 @@ export async function createServer(modules: ArchiverModule[] = []): Promise<Expr
 	const jobsRouter = createJobsRouter(authService);
 	const indexAdminRouter = createIndexAdminRouter(authService);
 	const seatsRouter = createSeatsRouter(authService);
+	const cleanupRouter = createCleanupRouter(authService);
 
 	// Middleware for all other routes
 	app.use((req, res, next) => {
@@ -183,6 +185,7 @@ export async function createServer(modules: ArchiverModule[] = []): Promise<Expr
 	app.use(`/${config.api.version}/jobs`, jobsRouter);
 	app.use(`/${config.api.version}/index-admin`, indexAdminRouter);
 	app.use(`/${config.api.version}/seats`, seatsRouter);
+	app.use(`/${config.api.version}/cleanup`, cleanupRouter);
 
 	// Load all provided extension modules
 	for (const module of modules) {

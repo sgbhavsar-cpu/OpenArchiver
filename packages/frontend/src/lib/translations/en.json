@@ -1426,6 +1426,35 @@
 			"builtin_role_names": "Built-in role names",
 			"policy_saved": "Seat policy saved",
 			"policy_saved_desc": "Seats have been recounted with the new policy."
+		},
+		"cleanup": {
+			"title": "Cleanup",
+			"intro": "Save rules for unwanted mail, preview what they match, then delete it. Run this after each import.",
+			"disabled": "Deletion is switched off for this instance, so you can preview but not delete. Set ENABLE_DELETION=true and restart to allow it.",
+			"add_rule": "Add rule",
+			"field_sender": "Sender address is",
+			"field_domain": "Sender domain is",
+			"field_subject": "Subject contains",
+			"field_folder": "Folder is",
+			"rules": "Rules",
+			"no_rules": "No rules yet. Add one above, or pick a sender from the list below.",
+			"matches": "Matches",
+			"remove": "Remove",
+			"scope": "Apply to",
+			"all_sources": "All sources",
+			"summary": "{{matched}} of {{total}} emails match, {{size}}",
+			"held": "{{count}} matching emails are on legal hold and will be kept.",
+			"sample": "Random sample of what will be deleted",
+			"top_senders": "Most frequent senders not matched by any rule",
+			"delete_button": "Delete {{count}} emails",
+			"confirm_title": "Permanently delete {{count}} emails?",
+			"confirm_text": "The emails, their attachments and their search entries are removed. This cannot be undone. To get them back you would have to import the original file again.",
+			"confirm": "Delete permanently",
+			"cancel": "Cancel",
+			"progress": "Deleted {{done}} of {{total}}…",
+			"stop": "Stop",
+			"done": "Deleted {{done}} emails and removed them from the search index.",
+			"failed": "{{count}} emails could not be deleted."
 		}
 	}
 }
