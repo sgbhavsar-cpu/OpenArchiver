@@ -74,7 +74,7 @@ function folderCondition(folder?: string): SQL | undefined {
 }
 
 /** Sender, recipient, domain and date-range conditions. Dates are whole UTC days, both ends included. */
-function listConditions({
+export function listConditions({
 	sender,
 	domain,
 	recipient,

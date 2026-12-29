@@ -5,6 +5,7 @@ export * from './storage.types';
 export * from './email.types';
 export * from './archived-emails.types';
 export * from './search.types';
+export * from './attachments.types';
 export * from './dashboard.types';
 export * from './iam.types';
 export * from './system.types';

@@ -7,6 +7,8 @@
 		label: string;
 		sublabel?: string;
 		count: number;
+		/** Shown in place of the count, for bars that measure something else, such as bytes. */
+		display?: string;
 		href: string;
 	}
 
@@ -38,7 +40,7 @@
 				<span class="text-muted-foreground text-xs">{row.sublabel}</span>
 			{/if}
 		</span>
-		<span class="tabular-nums">{row.count.toLocaleString()}</span>
+		<span class="shrink-0 tabular-nums">{row.display ?? row.count.toLocaleString()}</span>
 	</span>
 	<span class="bg-muted mt-1 block h-1.5 rounded-r">
 		<span class="bg-chart-1 block h-full rounded-r" style="width: {(row.count / max) * 100}%"

@@ -28,6 +28,7 @@ import { createJobsRouter } from './routes/jobs.routes';
 import { createIndexAdminRouter } from './routes/index-admin.routes';
 import { createSeatsRouter } from './routes/seats.routes';
 import { createCleanupRouter } from './routes/cleanup.routes';
+import { createAttachmentRouter } from './routes/attachment.routes';
 import { AuthService } from '../services/AuthService';
 import { AuditService } from '../services/AuditService';
 import { mfaService } from '../services/MfaService';
@@ -186,6 +187,7 @@ export async function createServer(modules: ArchiverModule[] = []): Promise<Expr
 	app.use(`/${config.api.version}/index-admin`, indexAdminRouter);
 	app.use(`/${config.api.version}/seats`, seatsRouter);
 	app.use(`/${config.api.version}/cleanup`, cleanupRouter);
+	app.use(`/${config.api.version}/attachments`, createAttachmentRouter(authService));
 
 	// Load all provided extension modules
 	for (const module of modules) {

@@ -1,7 +1,7 @@
 import { api } from '$lib/server/api';
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import type { ArchiveAnalytics, SafeIngestionSource } from '@open-archiver/types';
+import type { ArchiveAnalytics, AttachmentAnalytics, SafeIngestionSource } from '@open-archiver/types';
 
 export const load: PageServerLoad = async (event) => {
 	const { searchParams } = event.url;
@@ -14,6 +14,7 @@ export const load: PageServerLoad = async (event) => {
 	const to = searchParams.get('to') ?? '';
 
 	let analytics: ArchiveAnalytics | null = null;
+	let attachmentStats: AttachmentAnalytics | null = null;
 	if (sourceId) {
 		const query = new URLSearchParams({ from, to });
 		if (domain !== null) query.set('domain', domain);
@@ -25,6 +26,9 @@ export const load: PageServerLoad = async (event) => {
 		const json = await res.json();
 		if (!res.ok) throw error(res.status, json.message || 'Failed to load the analysis.');
 		analytics = json;
+		query.set('source', sourceId);
+		const stats = await api(`/attachments/analytics?${query}`, event);
+		if (stats.ok) attachmentStats = await stats.json();
 	}
 
 	return {
@@ -35,5 +39,6 @@ export const load: PageServerLoad = async (event) => {
 		from,
 		to,
 		analytics,
+		attachmentStats,
 	};
 };

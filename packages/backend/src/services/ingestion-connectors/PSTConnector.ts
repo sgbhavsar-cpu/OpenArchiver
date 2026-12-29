@@ -223,14 +223,15 @@ export class PSTConnector implements IEmailConnector {
 	 * on large PSTs, especially across retries). Only remote/object storage requires
 	 * materializing a seekable local copy; `tempDir` is null when none was created.
 	 */
-	private async loadPstFile(): Promise<{ pstFile: PSTFile; tempDir: string | null }> {
-		if (this.credentials.localFilePath) {
+	private async loadPstFile(
+		copyLocal = false
+	): Promise<{ pstFile: PSTFile; tempDir: string | null }> {
+		if (this.credentials.localFilePath && !copyLocal) {
 			return { pstFile: new PSTFile(this.credentials.localFilePath), tempDir: null };
 		}
 
 		await this.sweepStalePstTempDirs();
 
-		const fileStream = await this.getFileStream();
 		const tempDir = await fs.mkdtemp(join(tmpdir(), PST_TEMP_PREFIX));
 		// Record the owning PID so a concurrent import's sweep can tell this live dir from a
 		// leaked one. Best-effort: a failure here only makes the dir fall back to age-based
@@ -242,6 +243,20 @@ export class PSTConnector implements IEmailConnector {
 			);
 		const tempFilePath = join(tempDir, 'temp.pst');
 
+		// pst-extractor reads in very small pieces, which is many times slower from a mounted
+		// Windows or network folder than from the local disk. A full disk is not a reason to fail.
+		if (this.credentials.localFilePath) {
+			try {
+				await fs.copyFile(this.credentials.localFilePath, tempFilePath);
+				return { pstFile: new PSTFile(tempFilePath), tempDir };
+			} catch (error) {
+				logger.warn({ error }, 'Could not copy the PST locally; reading it where it is');
+				await fs.rm(tempDir, { recursive: true, force: true });
+				return { pstFile: new PSTFile(this.credentials.localFilePath), tempDir: null };
+			}
+		}
+
+		const fileStream = await this.getFileStream();
 		await new Promise<void>((resolve, reject) => {
 			const dest = createWriteStream(tempFilePath);
 			// Surface source-stream errors (e.g. EACCES on a locked/unreadable PST) so they
@@ -351,16 +366,17 @@ export class PSTConnector implements IEmailConnector {
 
 	public async *fetchEmails(
 		userEmail: string,
-		syncState?: SyncState | null
+		syncState?: SyncState | null,
+		checkDuplicate?: (messageId: string) => Promise<boolean>
 	): AsyncGenerator<EmailObject | null> {
 		let pstFile: PSTFile | null = null;
 		let tempDir: string | null = null;
 		try {
-			const loadResult = await this.loadPstFile();
+			const loadResult = await this.loadPstFile(true);
 			pstFile = loadResult.pstFile;
 			tempDir = loadResult.tempDir;
 			const root = pstFile.getRootFolder();
-			yield* this.processFolder(root, '', userEmail);
+			yield* this.processFolder(root, '', userEmail, checkDuplicate);
 		} catch (error) {
 			logger.error({ error }, 'Failed to fetch email.');
 			throw error;
@@ -385,7 +401,8 @@ export class PSTConnector implements IEmailConnector {
 	private async *processFolder(
 		folder: PSTFolder,
 		currentPath: string,
-		userEmail: string
+		userEmail: string,
+		checkDuplicate?: (messageId: string) => Promise<boolean>
 	): AsyncGenerator<EmailObject | null> {
 		const folderName = folder.displayName.toLowerCase();
 		if (DELETED_FOLDERS.has(folderName) || JUNK_FOLDERS.has(folderName)) {
@@ -405,7 +422,9 @@ export class PSTConnector implements IEmailConnector {
 		if (folderSelected && folder.contentCount > 0) {
 			let email: PSTMessage | null = folder.getNextChild();
 			while (email != null) {
-				yield await this.parseMessage(email, newPath, userEmail);
+				if (!(await this.skipArchived(email, checkDuplicate))) {
+					yield await this.parseMessage(email, newPath, userEmail);
+				}
 				try {
 					email = folder.getNextChild();
 				} catch (error) {
@@ -420,9 +439,28 @@ export class PSTConnector implements IEmailConnector {
 
 		if (folder.hasSubfolders) {
 			for (const subFolder of folder.getSubFolders()) {
-				yield* this.processFolder(subFolder, newPath, userEmail);
+				yield* this.processFolder(subFolder, newPath, userEmail, checkDuplicate);
 			}
 		}
+	}
+
+	/**
+	 * Whether this mailbox already holds the message, asked before the expensive part: building
+	 * the EML with every attachment. A PST has no sync cursor, so a re-run walks the whole file.
+	 * A message without a Message-ID is only identified by its built content, so it is not skipped.
+	 */
+	private async skipArchived(
+		msg: PSTMessage,
+		checkDuplicate?: (messageId: string) => Promise<boolean>
+	): Promise<boolean> {
+		const messageId = msg.internetMessageId;
+		if (!checkDuplicate || !messageId || !(await checkDuplicate(messageId))) {
+			return false;
+		}
+		// Later messages may rely on addresses learned from this one (see dnToSmtp).
+		this.resolveSenderSmtpAddress(msg);
+		this.collectRecipients(msg);
+		return true;
 	}
 
 	private async parseMessage(

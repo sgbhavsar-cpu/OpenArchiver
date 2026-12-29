@@ -38,6 +38,7 @@
 					label: $t('app.layout.archived_emails'),
 				},
 				{ href: '/dashboard/analysis', label: $t('app.analysis.title') },
+				{ href: '/dashboard/attachments', label: $t('app.attachments.title') },
 				{ href: '/dashboard/cleanup', label: $t('app.cleanup.title') },
 				{
 					href: '/dashboard/ingestions/journaling',

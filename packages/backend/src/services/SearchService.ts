@@ -325,6 +325,12 @@ export class SearchService {
 		return index.search(query, options);
 	}
 
+	/** Changes only the given fields of documents that exist. */
+	public async updateDocuments(indexName: string, documents: ({ id: string } & object)[]) {
+		const index = await this.getIndex<Record<string, any>>(indexName);
+		return index.updateDocuments(documents);
+	}
+
 	public async deleteDocuments(indexName: string, ids: string[]) {
 		const index = await this.getIndex(indexName);
 		return index.deleteDocuments(ids);

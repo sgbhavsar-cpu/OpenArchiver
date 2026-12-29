@@ -7,6 +7,7 @@
 	import { setAlert } from '$lib/components/custom/alert/alert-state.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import BarList from '$lib/components/custom/BarList.svelte';
+	import AttachmentAnalysis from '$lib/components/custom/AttachmentAnalysis.svelte';
 	import X from 'lucide-svelte/icons/x';
 	import { t } from '$lib/translations';
 
@@ -369,6 +370,15 @@
 				<BarList rows={recipientRows} openLabel={tr('open')} />
 			</section>
 		</div>
+
+		{#if data.attachmentStats}
+			<AttachmentAnalysis
+				stats={data.attachmentStats}
+				sourceId={data.sourceId}
+				from={data.from}
+				to={data.to}
+			/>
+		{/if}
 	{/if}
 </div>
 
