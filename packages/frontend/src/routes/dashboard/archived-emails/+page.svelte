@@ -19,6 +19,8 @@
 	import MailListItem from '$lib/components/custom/MailListItem.svelte';
 	import { groupEmails } from '$lib/mailGroups';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
+	import ChevronsDownUp from 'lucide-svelte/icons/chevrons-down-up';
+	import ChevronsUpDown from 'lucide-svelte/icons/chevrons-up-down';
 	import X from 'lucide-svelte/icons/x';
 	import type { EmailArrangement } from '@open-archiver/types';
 
@@ -206,8 +208,9 @@
 	</nav>
 
 	<div class="flex min-h-0 flex-col rounded-md border">
-		<div class="flex items-center gap-3 border-b px-3 py-2">
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2">
 			<Checkbox
+				id="select-all-emails"
 				onCheckedChange={(checked) => {
 					if (checked) {
 						selectedIds = [
@@ -222,6 +225,9 @@
 					? true
 					: ((someCurrentPageSelected ? 'indeterminate' : false) as any)}
 			/>
+			<label for="select-all-emails" class="cursor-pointer text-xs">
+				{$t('app.archived_emails_page.select_all')}
+			</label>
 			<span class="text-muted-foreground flex-1 text-xs">{archivedEmails.total}</span>
 			<label class="text-muted-foreground flex items-center gap-1.5 text-xs">
 				{$t('app.archived_emails_page.arrange_by')}
@@ -241,6 +247,28 @@
 					{/each}
 				</select>
 			</label>
+			<div class="flex">
+				<button
+					type="button"
+					class="hover:bg-muted cursor-pointer rounded-md p-1 disabled:cursor-default disabled:opacity-40"
+					title={$t('app.archived_emails_page.expand_all')}
+					aria-label={$t('app.archived_emails_page.expand_all')}
+					disabled={collapsed.length === 0}
+					onclick={() => (collapsed = [])}
+				>
+					<ChevronsUpDown class="h-4 w-4" />
+				</button>
+				<button
+					type="button"
+					class="hover:bg-muted cursor-pointer rounded-md p-1 disabled:cursor-default disabled:opacity-40"
+					title={$t('app.archived_emails_page.collapse_all')}
+					aria-label={$t('app.archived_emails_page.collapse_all')}
+					disabled={groups.every((group) => collapsed.includes(group.key))}
+					onclick={() => (collapsed = groups.map((group) => group.key))}
+				>
+					<ChevronsDownUp class="h-4 w-4" />
+				</button>
+			</div>
 		</div>
 		{#if filterKeys.some((key) => data.filters[key] !== undefined)}
 			<div class="flex flex-wrap gap-1.5 border-b px-3 py-2">
