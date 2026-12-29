@@ -1,4 +1,4 @@
-export type EmailArrangement = 'date_desc' | 'date_asc' | 'sender' | 'domain' | 'subject';
+export type EmailArrangement = 'date_desc' | 'date_asc' | 'sender' | 'domain' | 'subject' | 'recipient' | 'recipient_domain';
 
 /** An empty string is a real value: mail with no sender. */
 export interface EmailListFilters {
@@ -7,6 +7,14 @@ export interface EmailListFilters {
 	/** yyyy-mm-dd, inclusive. */
 	from?: string;
 	to?: string;
+}
+
+/** One email matching the current list, enough to select it or its group. */
+export interface SelectableEmail {
+	id: string;
+	sentAt: Date;
+	/** The sender, recipient, domain or subject group it belongs to; absent when arranged by date. */
+	key?: string;
 }
 
 export interface ArchiveAnalytics {

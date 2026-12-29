@@ -16,6 +16,7 @@ import type {
 	ArchiveAnalytics,
 	EmailArrangement,
 	EmailListFilters,
+	SelectableEmail,
 } from '@open-archiver/types';
 import { StorageService } from './StorageService';
 import { SearchService } from './SearchService';
@@ -38,13 +39,25 @@ const senderKey = sql<string>`lower(coalesce(${archivedEmails.senderEmail}, ''))
 const domainKey = sql<string>`split_part(lower(coalesce(${archivedEmails.senderEmail}, '')), '@', 2)`;
 /** The subject without reply and forward prefixes, so a conversation groups together. */
 const subjectKey = sql<string>`btrim(regexp_replace(lower(coalesce(${archivedEmails.subject}, '')), '^\\s*((re|fw|fwd)\\s*:\\s*)+', ''))`;
+/** The first recipient: To, else CC, else BCC. A mail to many is listed once, under that one. */
+const recipientKey = sql<string>`lower(coalesce(coalesce(${archivedEmails.recipients}->'to'->0, ${archivedEmails.recipients}->'cc'->0, ${archivedEmails.recipients}->'bcc'->0)->>'address', ''))`;
+const recipientDomainKey = sql<string>`split_part(${recipientKey}, '@', 2)`;
 const monthKey = sql<string>`to_char(${archivedEmails.sentAt} at time zone 'UTC', 'YYYY-MM')`;
 
 const GROUP_KEYS: Partial<Record<EmailArrangement, SQL<string>>> = {
 	sender: senderKey,
 	domain: domainKey,
 	subject: subjectKey,
+	recipient: recipientKey,
+	recipient_domain: recipientDomainKey,
 };
+
+/** Exact folder path; '' means emails with no folder; undefined means every folder. */
+function folderCondition(folder?: string): SQL | undefined {
+	if (folder === undefined) return undefined;
+	if (folder === '') return or(isNull(archivedEmails.path), eq(archivedEmails.path, ''));
+	return eq(archivedEmails.path, folder);
+}
 
 /** Sender, domain and date-range conditions. Dates are whole UTC days, both ends included. */
 function listConditions({ sender, domain, from, to }: EmailListFilters): (SQL | undefined)[] {
@@ -80,6 +93,31 @@ export class ArchivedEmailService {
 		}));
 	}
 
+	/** Every email the list matches, across all pages. */
+	public static async getSelection(
+		ingestionSourceId: string,
+		userId: string,
+		folder?: string,
+		arrange: EmailArrangement = 'date_desc',
+		filters: EmailListFilters = {}
+	): Promise<SelectableEmail[]> {
+		const { drizzleFilter } = await FilterBuilder.create(userId, 'archive', 'read');
+		const groupIds = await IngestionService.findGroupSourceIds(ingestionSourceId);
+		const sourceFilter = IngestionService.groupScopeFilter(groupIds);
+		const folderFilter = folderCondition(folder);
+		const groupKey = GROUP_KEYS[arrange];
+
+		return db
+			.select({
+				id: archivedEmails.id,
+				sentAt: archivedEmails.sentAt,
+				...(groupKey ? { key: groupKey } : {}),
+			})
+			.from(archivedEmails)
+			.leftJoin(ingestionSources, eq(archivedEmails.ingestionSourceId, ingestionSources.id))
+			.where(and(sourceFilter, drizzleFilter, folderFilter, ...listConditions(filters)));
+	}
+
 	public static async getArchivedEmails(
 		ingestionSourceId: string,
 		page: number,
@@ -96,12 +134,7 @@ export class ArchivedEmailService {
 		// Expand to the full merge group so emails from children appear when browsing a root source
 		const groupIds = await IngestionService.findGroupSourceIds(ingestionSourceId);
 		const sourceFilter = IngestionService.groupScopeFilter(groupIds);
-		const folderFilter =
-			folder === undefined
-				? undefined
-				: folder === ''
-					? or(isNull(archivedEmails.path), eq(archivedEmails.path, ''))
-					: eq(archivedEmails.path, folder);
+		const folderFilter = folderCondition(folder);
 		const where = and(sourceFilter, drizzleFilter, folderFilter, ...listConditions(filters));
 		const groupKey = GROUP_KEYS[arrange];
 

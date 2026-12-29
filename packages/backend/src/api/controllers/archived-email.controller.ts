@@ -4,7 +4,15 @@ import { ArchivedEmailService } from '../../services/ArchivedEmailService';
 import { UserService } from '../../services/UserService';
 import { checkDeletionEnabled } from '../../helpers/deletionGuard';
 
-const ARRANGEMENTS: EmailArrangement[] = ['date_desc', 'date_asc', 'sender', 'domain', 'subject'];
+const ARRANGEMENTS: EmailArrangement[] = [
+	'date_desc',
+	'date_asc',
+	'sender',
+	'domain',
+	'subject',
+	'recipient',
+	'recipient_domain',
+];
 
 /** Null when a date is malformed: ignoring it would silently widen the result. */
 function readFilters(req: Request): EmailListFilters | null {
@@ -46,6 +54,31 @@ export class ArchivedEmailController {
 			return res.status(200).json(result);
 		} catch (error) {
 			console.error('Get archived emails error:', error);
+			return res.status(500).json({ message: req.t('errors.internalServerError') });
+		}
+	};
+
+	public getSelection = async (req: Request, res: Response): Promise<Response> => {
+		try {
+			const userId = req.user?.sub;
+			if (!userId) {
+				return res.status(401).json({ message: req.t('errors.unauthorized') });
+			}
+			const filters = readFilters(req);
+			if (!filters) return res.status(400).json({ message: 'Invalid date' });
+			return res
+				.status(200)
+				.json(
+					await ArchivedEmailService.getSelection(
+						req.params.ingestionSourceId,
+						userId,
+						typeof req.query.folder === 'string' ? req.query.folder : undefined,
+						ARRANGEMENTS.find((a) => a === req.query.arrange),
+						filters
+					)
+				);
+		} catch (error) {
+			console.error('Get selection error:', error);
 			return res.status(500).json({ message: req.t('errors.internalServerError') });
 		}
 	};

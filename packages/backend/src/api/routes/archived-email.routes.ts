@@ -97,6 +97,12 @@ export const createArchivedEmailRouter = (
 	);
 
 	router.get(
+		'/ingestion-source/:ingestionSourceId/selection',
+		requirePermission('read', 'archive'),
+		archivedEmailController.getSelection
+	);
+
+	router.get(
 		'/ingestion-source/:ingestionSourceId/folders',
 		requirePermission('read', 'archive'),
 		archivedEmailController.getFolders
