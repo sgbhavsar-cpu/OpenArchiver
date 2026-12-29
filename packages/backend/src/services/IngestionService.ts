@@ -1325,6 +1325,21 @@ export class IngestionService {
 		const hashOf = (buffer: Buffer): string =>
 			createHash('sha256').update(buffer).digest('hex');
 
+		const contentSha256 = context.knownHash ?? hashOf(content);
+		const elsewhere = await db
+			.select({ storagePath: archivedEmails.storagePath })
+			.from(archivedEmails)
+			.where(eq(archivedEmails.storageHashSha256, contentSha256))
+			.limit(5);
+		const linked = await storage.linkDuplicate(
+			elsewhere.map((row) => row.storagePath),
+			emailPath,
+			contentSha256
+		);
+		if (linked) {
+			return { storagePath: emailPath, hash: contentSha256, sizeBytes: content.length };
+		}
+
 		try {
 			await storage.put(emailPath, content, { overwrite: false });
 			return {
@@ -1639,7 +1654,20 @@ export class IngestionService {
 			// not the name — so that renaming a source never causes a path mismatch.
 			const uniqueId = randomUUID().slice(0, 7);
 			const storagePath = `${config.storage.openArchiverFolderName}/${effectiveSourceId}/attachments/${uniqueId}-${this.buildAttachmentFileName(attachment.filename)}`;
-			await storage.put(storagePath, attachment.content);
+			// Another source may already hold this file: share its disk space, keep this path.
+			const elsewhere = await db
+				.select({ storagePath: attachmentsSchema.storagePath })
+				.from(attachmentsSchema)
+				.where(eq(attachmentsSchema.contentHashSha256, attachmentHash))
+				.limit(5);
+			const linked = await storage.linkDuplicate(
+				elsewhere.map((row) => row.storagePath),
+				storagePath,
+				attachmentHash
+			);
+			if (!linked) {
+				await storage.put(storagePath, attachment.content);
+			}
 
 			const [newRecord] = await db
 				.insert(attachmentsSchema)

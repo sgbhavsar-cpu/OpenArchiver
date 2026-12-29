@@ -37,12 +37,60 @@ export class LocalFileSystemProvider implements IStorageProvider {
 			return this.putIfAbsent(filePath, fullPath, dir, content);
 		}
 
-		if (Buffer.isBuffer(content)) {
-			await fs.writeFile(fullPath, content);
-		} else {
-			const writeStream = createWriteStream(fullPath);
-			await pipeline(content, writeStream);
+		// Written aside and renamed over, never into the existing file: identical files may be hard
+		// links of one another, and writing in place would change every one of them.
+		const tempPath = path.join(dir, `.${randomUUID()}.partial`);
+		try {
+			if (Buffer.isBuffer(content)) {
+				await fs.writeFile(tempPath, content);
+			} else {
+				await pipeline(content, createWriteStream(tempPath));
+			}
+			await fs.rename(tempPath, fullPath);
+		} finally {
+			await fs.rm(tempPath, { force: true }).catch(() => undefined);
 		}
+	}
+
+	/**
+	 * Makes `newPath` a second name for the file at `existingPath`, so both folders list it and the
+	 * disk holds it once. Deleting either one leaves the other intact. Returns false when that is
+	 * not possible (missing source, taken target, another drive, a share without hard links).
+	 */
+	async link(existingPath: string, newPath: string): Promise<boolean> {
+		const source = await this.resolveExistingPath(existingPath);
+		if (!source) return false;
+		const target = path.join(this.rootPath, newPath);
+		await fs.mkdir(path.dirname(target), { recursive: true });
+		try {
+			await fs.link(source, target);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	/** Like `link`, but replaces the separate copy already at `targetPath`, atomically. */
+	async replaceWithLink(existingPath: string, targetPath: string): Promise<boolean> {
+		const target = await this.resolveExistingPath(targetPath);
+		if (!target) return false;
+		const tempName = path.join(path.dirname(targetPath), `.${randomUUID()}.partial`);
+		if (!(await this.link(existingPath, tempName))) return false;
+		const tempPath = path.join(this.rootPath, tempName);
+		try {
+			await fs.rename(tempPath, target);
+			return true;
+		} finally {
+			await fs.rm(tempPath, { force: true }).catch(() => undefined);
+		}
+	}
+
+	/** Size on disk and identity; two paths with the same `id` are one file. */
+	async stat(filePath: string): Promise<{ size: number; id: string; drive: string } | null> {
+		const fullPath = await this.resolveExistingPath(filePath);
+		if (!fullPath) return null;
+		const info = await fs.stat(fullPath, { bigint: true });
+		return { size: Number(info.size), id: `${info.dev}:${info.ino}`, drive: `${info.dev}` };
 	}
 
 	/**

@@ -1,0 +1,1 @@
+CREATE INDEX "attachment_hash_idx" ON "attachments" USING btree ("content_hash_sha256");
