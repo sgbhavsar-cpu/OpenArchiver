@@ -9,6 +9,7 @@ export const load: PageServerLoad = async (event) => {
 	const sources: SafeIngestionSource[] = sourcesRes.ok ? await sourcesRes.json() : [];
 	const sourceId = searchParams.get('source') || sources[0]?.id || '';
 	const domain = searchParams.get('domain');
+	const recipientDomain = searchParams.get('recipientDomain');
 	const from = searchParams.get('from') ?? '';
 	const to = searchParams.get('to') ?? '';
 
@@ -16,6 +17,7 @@ export const load: PageServerLoad = async (event) => {
 	if (sourceId) {
 		const query = new URLSearchParams({ from, to });
 		if (domain !== null) query.set('domain', domain);
+		if (recipientDomain !== null) query.set('recipientDomain', recipientDomain);
 		const res = await api(
 			`/archived-emails/ingestion-source/${sourceId}/analytics?${query}`,
 			event
@@ -29,6 +31,7 @@ export const load: PageServerLoad = async (event) => {
 		sources: sources.map(({ id, name }) => ({ id, name })),
 		sourceId,
 		domain,
+		recipientDomain,
 		from,
 		to,
 		analytics,

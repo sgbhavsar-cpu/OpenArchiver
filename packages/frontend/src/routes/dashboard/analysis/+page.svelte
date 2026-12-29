@@ -1,6 +1,10 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import { api } from '$lib/api.client';
+	import { deleteEmails } from '$lib/deleteEmails';
+	import { setAlert } from '$lib/components/custom/alert/alert-state.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import BarList from '$lib/components/custom/BarList.svelte';
 	import X from 'lucide-svelte/icons/x';
@@ -14,12 +18,24 @@
 	let unit = $state<'month' | 'year'>('month');
 	let hovered = $state<{ label: string; count: number } | null>(null);
 
-	type Selection = { domain: string | null; from: string; to: string };
-	const current = $derived<Selection>({ domain: data.domain, from: data.from, to: data.to });
+	type Selection = {
+		domain: string | null;
+		recipientDomain: string | null;
+		from: string;
+		to: string;
+	};
+	const current = $derived<Selection>({
+		domain: data.domain,
+		recipientDomain: data.recipientDomain,
+		from: data.from,
+		to: data.to,
+	});
 
 	function pageUrl(selection: Selection) {
 		const params = new URLSearchParams({ source: data.sourceId });
 		if (selection.domain !== null) params.set('domain', selection.domain);
+		if (selection.recipientDomain !== null)
+			params.set('recipientDomain', selection.recipientDomain);
 		if (selection.from) params.set('from', selection.from);
 		if (selection.to) params.set('to', selection.to);
 		return `/dashboard/analysis?${params}`;
@@ -28,11 +44,14 @@
 		goto(pageUrl({ ...current, ...change }), { keepFocus: true, noScroll: true });
 
 	/** The email list showing exactly what a count stands for. */
-	function emailsUrl(extra: { domain?: string | null; sender?: string; from?: string; to?: string }) {
+	function emailsUrl(extra: Partial<Selection> & { sender?: string; recipient?: string }) {
 		const params = new URLSearchParams({ ingestionSourceId: data.sourceId, folder: '*' });
 		const all = { ...current, ...extra };
 		if (all.sender !== undefined) params.set('sender', all.sender);
 		else if (all.domain !== null && all.domain !== undefined) params.set('domain', all.domain);
+		if (all.recipient !== undefined) params.set('recipient', all.recipient);
+		else if (all.recipientDomain !== null)
+			params.set('recipientDomain', all.recipientDomain);
 		if (all.from) params.set('from', all.from);
 		if (all.to) params.set('to', all.to);
 		return `/dashboard/archived-emails?${params}`;
@@ -111,6 +130,78 @@
 		}))
 	);
 
+	const recipientDomainRows = $derived(
+		(data.analytics?.recipientDomains ?? []).map((d) => ({
+			key: d.domain,
+			label: d.domain || tr('no_recipient'),
+			count: d.count,
+			href: emailsUrl({ recipientDomain: d.domain }),
+		}))
+	);
+	const recipientRows = $derived(
+		(data.analytics?.recipients ?? []).map((r) => ({
+			key: r.recipient,
+			label: r.name || r.recipient || tr('no_recipient'),
+			sublabel: r.name && r.name.toLowerCase() !== r.recipient ? r.recipient : undefined,
+			count: r.count,
+			href: emailsUrl({ recipient: r.recipient }),
+		}))
+	);
+
+	/** The row being deleted: its emails are looked up first, so the dialog states the true number. */
+	let pending = $state<{ label: string; ids: string[] } | null>(null);
+	let deleting = $state(false);
+	let deletedCount = $state(0);
+	let stopRequested = false;
+
+	const showError = (message: string) =>
+		setAlert({
+			type: 'error',
+			title: tr('delete_error'),
+			message,
+			duration: 5000,
+			show: true,
+		});
+
+	async function askDelete(filter: Record<string, string>, label: string) {
+		// The same limits as the counts on screen.
+		const query = new URLSearchParams(filter);
+		if (data.from) query.set('from', data.from);
+		if (data.to) query.set('to', data.to);
+		if (data.recipientDomain !== null) query.set('recipientDomain', data.recipientDomain);
+		try {
+			const res = await api(
+				`/archived-emails/ingestion-source/${data.sourceId}/selection?${query}`
+			);
+			const body = await res.json();
+			if (!res.ok) throw new Error(body.message);
+			deletedCount = 0;
+			pending = { label, ids: body.map((row: { id: string }) => row.id) };
+		} catch (e) {
+			showError(e instanceof Error ? e.message : String(e));
+		}
+	}
+
+	async function confirmDelete() {
+		if (!pending) return;
+		deleting = true;
+		stopRequested = false;
+		const { failed, message } = await deleteEmails(
+			pending.ids,
+			(deleted) => (deletedCount = deleted),
+			() => stopRequested
+		);
+		deleting = false;
+		pending = null;
+		if (failed) showError(`${failed}: ${message}`);
+		await invalidateAll();
+	}
+
+	const closeDialog = () => {
+		if (deleting) stopRequested = true;
+		else pending = null;
+	};
+
 	const chip =
 		'flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-sm hover:bg-muted';
 </script>
@@ -142,6 +233,12 @@
 			{#if data.domain !== null}
 				<button type="button" class={chip} onclick={() => select({ domain: null })}>
 					{data.domain || tr('no_sender')}
+					<X class="h-3.5 w-3.5" aria-label={tr('clear')} />
+				</button>
+			{/if}
+			{#if data.recipientDomain !== null}
+				<button type="button" class={chip} onclick={() => select({ recipientDomain: null })}>
+					{tr('to_chip', { domain: data.recipientDomain || tr('no_recipient') })}
 					<X class="h-3.5 w-3.5" aria-label={tr('clear')} />
 				</button>
 			{/if}
@@ -226,6 +323,8 @@
 					selected={data.domain}
 					openLabel={tr('open')}
 					onSelect={(domain) => select({ domain: data.domain === domain ? null : domain })}
+					deleteLabel={tr('delete_all')}
+					onDelete={(domain, label) => askDelete({ domain }, label)}
 				/>
 			</section>
 			<section class="rounded-md border p-4">
@@ -236,8 +335,77 @@
 						count: data.analytics.senderCount,
 					})}
 				</p>
-				<BarList rows={senderRows} openLabel={tr('open')} />
+				<BarList
+					rows={senderRows}
+					openLabel={tr('open')}
+					deleteLabel={tr('delete_all')}
+					onDelete={(sender, label) => askDelete({ sender }, label)}
+				/>
+			</section>
+			<section class="rounded-md border p-4">
+				<h2 class="font-semibold">{tr('recipient_domains')}</h2>
+				<p class="text-muted-foreground mb-2 text-xs">
+					{tr('recipient_domains_hint', {
+						shown: recipientDomainRows.length,
+						count: data.analytics.recipientDomainCount,
+					})}
+				</p>
+				<BarList
+					rows={recipientDomainRows}
+					selected={data.recipientDomain}
+					openLabel={tr('open')}
+					onSelect={(domain) =>
+						select({ recipientDomain: data.recipientDomain === domain ? null : domain })}
+				/>
+			</section>
+			<section class="rounded-md border p-4">
+				<h2 class="font-semibold">{tr('recipients')}</h2>
+				<p class="text-muted-foreground mb-2 text-xs">
+					{tr('recipients_hint', {
+						shown: recipientRows.length,
+						count: data.analytics.recipientCount,
+					})}
+				</p>
+				<BarList rows={recipientRows} openLabel={tr('open')} />
 			</section>
 		</div>
 	{/if}
 </div>
+
+<Dialog.Root
+	open={pending !== null}
+	onOpenChange={(open) => {
+		if (!open) closeDialog();
+	}}
+>
+	<Dialog.Content class="sm:max-w-lg">
+		{#if pending}
+			<Dialog.Header>
+				<Dialog.Title>
+					{tr('delete_title', { count: pending.ids.length.toLocaleString() })}
+				</Dialog.Title>
+				<Dialog.Description class="break-words">
+					{tr('delete_description', { name: pending.label })}
+					{#if data.from || data.to}
+						{tr('delete_period', { period: periodLabel })}
+					{/if}
+					{#if data.recipientDomain !== null}
+						{tr('delete_recipient_domain', {
+							domain: data.recipientDomain || tr('no_recipient'),
+						})}
+					{/if}
+				</Dialog.Description>
+			</Dialog.Header>
+			<Dialog.Footer class="sm:justify-start">
+				<Button variant="destructive" disabled={deleting} onclick={confirmDelete}>
+					{deleting
+						? tr('deleting', { done: deletedCount, total: pending.ids.length })
+						: tr('delete_yes')}
+				</Button>
+				<Button variant="secondary" onclick={closeDialog}>
+					{deleting ? tr('stop') : tr('delete_no')}
+				</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

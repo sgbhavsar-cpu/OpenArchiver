@@ -4,7 +4,7 @@
 	import * as Select from '$lib/components/ui/select';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { t } from '$lib/translations';
 	import * as Pagination from '$lib/components/ui/pagination/index.js';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
@@ -18,6 +18,10 @@
 	import { buildFolderTree } from '$lib/folders';
 	import MailListItem from '$lib/components/custom/MailListItem.svelte';
 	import { dateGroup, groupEmails, type MailGroup } from '$lib/mailGroups';
+	import { deleteEmails } from '$lib/deleteEmails';
+	import { tick } from 'svelte';
+	import DeleteEmail from '$lib/components/custom/DeleteEmail.svelte';
+	import Trash from 'lucide-svelte/icons/trash-2';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import ChevronsDownUp from 'lucide-svelte/icons/chevrons-down-up';
 	import ChevronsUpDown from 'lucide-svelte/icons/chevrons-up-down';
@@ -46,7 +50,7 @@
 		'recipient_domain',
 		'subject',
 	];
-	const filterKeys = ['sender', 'domain', 'from', 'to'] as const;
+	const filterKeys = ['sender', 'domain', 'recipient', 'recipientDomain', 'from', 'to'] as const;
 
 	let collapsed = $state<string[]>([]);
 	const groupLabels = $derived({
@@ -60,10 +64,15 @@
 		noSubject: $t('app.archived_emails_page.no_subject'),
 	});
 	const groups = $derived(groupEmails(archivedEmails.items, data.arrange, groupLabels));
+	/** Collapse all on a long list: every group of every page, not just the ones on screen. */
+	let overview = $state(false);
+	let pendingGroup: string | null = null;
+	let list = $state<HTMLUListElement>();
 	// Another page, folder or arrangement starts with every group open.
 	$effect(() => {
 		data.archivedEmails;
 		collapsed = [];
+		overview = false;
 	});
 
 	// In sent mail the sender is always the mailbox owner, so rows name the recipient instead.
@@ -159,19 +168,60 @@
 	const everyEmailSelected = $derived(
 		everyEmail !== null && everyEmail.every((row) => selected.has(row.id))
 	);
-	const idsByGroup = $derived.by(() => {
+	const groupName = (row: SelectableEmail, key: string) => {
+		if (data.arrange === 'sender') return row.name || key || groupLabels.noSender;
+		if (data.arrange === 'recipient') return row.name || key || groupLabels.noRecipient;
+		if (data.arrange === 'domain') return key || groupLabels.noSender;
+		if (data.arrange === 'recipient_domain') return key || groupLabels.noRecipient;
+		if (data.arrange === 'subject') {
+			return (row.name ?? '').replace(/^\s*((re|fw|fwd)\s*:\s*)+/i, '') || groupLabels.noSubject;
+		}
+		return key;
+	};
+	/** Every group in list order, with where each one starts. */
+	const allGroups = $derived.by(() => {
 		if (!everyEmail) return null;
 		const byDate = data.arrange === 'date_desc' || data.arrange === 'date_asc';
 		const now = new Date();
-		const map = new Map<string, string[]>();
-		for (const row of everyEmail) {
+		const map = new Map<string, { key: string; label: string; start: number; ids: string[] }>();
+		everyEmail.forEach((row, start) => {
 			const key = byDate ? dateGroup(new Date(row.sentAt), now, groupLabels) : (row.key ?? '');
-			const ids = map.get(key);
-			if (ids) ids.push(row.id);
-			else map.set(key, [row.id]);
-		}
+			const group = map.get(key);
+			if (group) group.ids.push(row.id);
+			else map.set(key, { key, label: groupName(row, key), start, ids: [row.id] });
+		});
 		return map;
 	});
+
+	const collapseAll = async () => {
+		if (archivedEmails.total <= archivedEmails.limit) {
+			collapsed = groups.map((group) => group.key);
+		} else if (await loadEveryEmail()) {
+			overview = true;
+			if (list) list.scrollTop = 0;
+		}
+	};
+	const expandAll = () => {
+		overview = false;
+		collapsed = [];
+	};
+
+	/** Opens the page on which a group starts and brings its heading to the top. */
+	const openGroup = async (key: string, start: number) => {
+		const page = Math.floor(start / archivedEmails.limit) + 1;
+		pendingGroup = key;
+		expandAll();
+		if (page !== archivedEmails.page) {
+			await goto(listUrl(selectedFolder, page), { keepFocus: true, noScroll: true });
+		}
+		await tick();
+		const heading = list?.querySelector(`[data-group="${CSS.escape(pendingGroup ?? '')}"]`);
+		if (list && heading) {
+			list.scrollTop = 0;
+			list.scrollTop = heading.getBoundingClientRect().top - list.getBoundingClientRect().top;
+		}
+		pendingGroup = null;
+	};
 
 	const loadEveryEmail = async (): Promise<boolean> => {
 		if (everyEmail) return true;
@@ -216,7 +266,7 @@
 
 	const groupState = (group: MailGroup, index: number) => {
 		const onPage = group.emails.map((email) => email.id);
-		const known = idsByGroup?.get(group.key) ?? (isWholeGroup(group, index) ? onPage : null);
+		const known = allGroups?.get(group.key)?.ids ?? (isWholeGroup(group, index) ? onPage : null);
 		if (known && known.every((id) => selected.has(id))) return true;
 		return (known ?? onPage).some((id) => selected.has(id)) ? 'indeterminate' : false;
 	};
@@ -225,7 +275,7 @@
 		let ids = group.emails.map((email) => email.id);
 		if (!isWholeGroup(group, index)) {
 			if (!(await loadEveryEmail())) return;
-			ids = idsByGroup?.get(group.key) ?? ids;
+			ids = allGroups?.get(group.key)?.ids ?? ids;
 		}
 		select(ids, on);
 	};
@@ -234,33 +284,29 @@
 	let deleteTotal = $state(0);
 	let stopRequested = false;
 
+	let deleteDialog = $state<DeleteEmail>();
+	const afterDelete = async (id: string) => {
+		selectedIds = selectedIds.filter((other) => other !== id);
+		if (openEmailId === id) openEmailId = null;
+		selection = null;
+		await invalidateAll();
+	};
+
 	const confirmBulkDelete = async () => {
 		const ids = [...selectedIds];
-		const done = new Set<string>();
-		let failed = 0;
-		let failedInARow = 0;
-		let message = '';
+		let result = { done: new Set<string>(), failed: 0, message: '' };
 		isBulkDeleting = true;
 		stopRequested = false;
 		deletedCount = 0;
 		deleteTotal = ids.length;
 		try {
-			for (const id of ids) {
-				if (stopRequested) break;
-				const res = await api(`/archived-emails/${id}`, { method: 'DELETE' });
-				if (res.ok) {
-					done.add(id);
-					deletedCount++;
-					failedInARow = 0;
-					continue;
-				}
-				const body = await res.json().catch(() => ({}));
-				message = body.message || res.statusText;
-				failed++;
-				// One held email is skipped; a run of failures means nothing will work.
-				if (++failedInARow === 5) break;
-			}
+			result = await deleteEmails(
+				ids,
+				(deleted) => (deletedCount = deleted),
+				() => stopRequested
+			);
 		} finally {
+			const { done, failed, message } = result;
 			selectedIds = selectedIds.filter((id) => !done.has(id));
 			selection = null;
 			if (openEmailId && done.has(openEmailId)) openEmailId = null;
@@ -377,8 +423,8 @@
 					class="hover:bg-muted cursor-pointer rounded-md p-1 disabled:cursor-default disabled:opacity-40"
 					title={$t('app.archived_emails_page.expand_all')}
 					aria-label={$t('app.archived_emails_page.expand_all')}
-					disabled={collapsed.length === 0}
-					onclick={() => (collapsed = [])}
+					disabled={!overview && collapsed.length === 0}
+					onclick={expandAll}
 				>
 					<ChevronsUpDown class="h-4 w-4" />
 				</button>
@@ -387,8 +433,11 @@
 					class="hover:bg-muted cursor-pointer rounded-md p-1 disabled:cursor-default disabled:opacity-40"
 					title={$t('app.archived_emails_page.collapse_all')}
 					aria-label={$t('app.archived_emails_page.collapse_all')}
-					disabled={groups.every((group) => collapsed.includes(group.key))}
-					onclick={() => (collapsed = groups.map((group) => group.key))}
+					disabled={overview ||
+						loadingSelection ||
+						(archivedEmails.total <= archivedEmails.limit &&
+							groups.every((group) => collapsed.includes(group.key)))}
+					onclick={collapseAll}
 				>
 					<ChevronsDownUp class="h-4 w-4" />
 				</button>
@@ -437,18 +486,51 @@
 							title={$t('app.analysis.clear')}
 						>
 							{$t(`app.archived_emails_page.filter_${key}`)}:
-							{data.filters[key] || $t('app.analysis.no_sender')}
+							{data.filters[key] ||
+								$t(
+									key.startsWith('recipient')
+										? 'app.archived_emails_page.no_recipient'
+										: 'app.analysis.no_sender'
+								)}
 							<X class="h-3 w-3" />
 						</a>
 					{/if}
 				{/each}
 			</div>
 		{/if}
-		<ul class="min-h-0 flex-1 overflow-auto">
+		<ul bind:this={list} class="min-h-0 flex-1 overflow-auto">
+			{#if overview && allGroups}
+				{#each [...allGroups.values()] as group (group.key)}
+					{@const picked = group.ids.filter((id) => selected.has(id)).length}
+					<li class="flex items-center border-b pl-3">
+						<Checkbox
+							aria-label={$t('app.archived_emails_page.select_group', {
+								name: group.label,
+							} as any)}
+							checked={picked === group.ids.length}
+							indeterminate={picked > 0 && picked < group.ids.length}
+							onCheckedChange={(checked) => select(group.ids, checked === true)}
+						/>
+						<button
+							type="button"
+							class="hover:bg-muted flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 px-3 py-1.5 text-left text-xs font-semibold"
+							aria-expanded="false"
+							onclick={() => openGroup(group.key, group.start)}
+						>
+							<ChevronDown class="h-3.5 w-3.5 shrink-0 -rotate-90" />
+							<span class="truncate">{group.label}</span>
+							<span class="text-muted-foreground font-normal">{group.ids.length}</span>
+						</button>
+					</li>
+				{/each}
+			{:else}
 			{#each groups as group, index (group.key)}
 				{@const open = !collapsed.includes(group.key)}
 				{@const groupChecked = groupState(group, index)}
-				<li class="bg-background sticky top-0 z-10 flex items-center border-b pl-3">
+				<li
+					class="bg-background sticky top-0 z-10 flex items-center border-b pl-3"
+					data-group={group.key}
+				>
 					<Checkbox
 						aria-label={$t('app.archived_emails_page.select_group', {
 							name: group.label,
@@ -478,7 +560,7 @@
 				</li>
 				{#each open ? group.emails : [] as email (email.id)}
 				<li
-					class="flex items-start gap-3 border-b px-3 py-2 text-sm {openEmailId === email.id
+					class="group relative flex items-start gap-3 border-b px-3 py-2 text-sm {openEmailId === email.id
 						? 'bg-accent'
 						: 'hover:bg-muted'}"
 				>
@@ -500,6 +582,15 @@
 							hasAttachments={email.hasAttachments}
 						/>
 					</a>
+					<button
+						type="button"
+						class="bg-background text-muted-foreground hover:text-destructive absolute right-2 top-1 cursor-pointer rounded-md border p-1 opacity-0 shadow-sm focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+						title={$t('app.archived_emails_page.delete_one')}
+						aria-label="{$t('app.archived_emails_page.delete_one')}: {email.subject}"
+						onclick={() => deleteDialog?.ask(email.id, email.subject)}
+					>
+						<Trash class="h-4 w-4" />
+					</button>
 				</li>
 				{/each}
 			{:else}
@@ -507,6 +598,7 @@
 					{$t('app.archived_emails_page.no_emails_found')}
 				</li>
 			{/each}
+			{/if}
 		</ul>
 	</div>
 
@@ -515,7 +607,7 @@
 	</div>
 </div>
 
-{#if archivedEmails.total > archivedEmails.limit}
+{#if archivedEmails.total > archivedEmails.limit && !overview}
 	<div class="mt-4">
 		<Pagination.Root
 			count={archivedEmails.total}
@@ -614,3 +706,5 @@
 		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
+
+<DeleteEmail bind:this={deleteDialog} onDeleted={afterDelete} />

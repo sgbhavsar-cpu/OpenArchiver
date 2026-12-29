@@ -43,7 +43,14 @@ export const load: PageServerLoad = async (event) => {
 	const arrange = (url.searchParams.get('arrange') ?? 'date_desc') as EmailArrangement;
 	// Present-but-empty is meaningful for sender and domain (mail with no sender).
 	const filters: EmailListFilters = {};
-	for (const key of ['sender', 'domain', 'from', 'to'] as const) {
+	for (const key of [
+		'sender',
+		'domain',
+		'recipient',
+		'recipientDomain',
+		'from',
+		'to',
+	] as const) {
 		const value = url.searchParams.get(key);
 		if (value !== null) filters[key] = value;
 	}

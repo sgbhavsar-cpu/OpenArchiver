@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -20,6 +20,8 @@
 	import FolderTree from '$lib/components/custom/FolderTree.svelte';
 	import MailListItem from '$lib/components/custom/MailListItem.svelte';
 	import ReadingPane from '$lib/components/custom/ReadingPane.svelte';
+	import DeleteEmail from '$lib/components/custom/DeleteEmail.svelte';
+	import Trash from 'lucide-svelte/icons/trash-2';
 	import { buildFolderTree } from '$lib/folders';
 	import { parseSearchTerms } from '$lib/highlight';
 	import type { MatchingStrategy, SearchHit } from '@open-archiver/types';
@@ -166,6 +168,12 @@
 		(data.keywords ? `?q=${encodeURIComponent(data.keywords)}` : '');
 
 	/** A plain click reads in the pane; narrow screens and modified clicks open the full page. */
+	let deleteDialog = $state<DeleteEmail>();
+	const afterDelete = async (id: string) => {
+		if (openEmailId === id) openEmailId = null;
+		await invalidateAll();
+	};
+
 	const openInPane = (event: MouseEvent, id: string) => {
 		if (event.ctrlKey || event.metaKey || event.shiftKey || window.innerWidth < 1024) return;
 		event.preventDefault();
@@ -306,7 +314,11 @@
 				</div>
 				<ul class="min-h-0 flex-1 overflow-auto">
 					{#each searchResult.hits as hit (hit.id)}
-						<li class="border-b {openEmailId === hit.id ? 'bg-accent' : 'hover:bg-muted'}">
+						<li
+							class="group relative border-b {openEmailId === hit.id
+								? 'bg-accent'
+								: 'hover:bg-muted'}"
+						>
 							<a
 								class="block px-3 py-2 text-sm"
 								href={resultUrl(hit.id)}
@@ -324,6 +336,15 @@
 									{terms}
 								/>
 							</a>
+							<button
+								type="button"
+								class="bg-background text-muted-foreground hover:text-destructive absolute right-2 top-1 cursor-pointer rounded-md border p-1 opacity-0 shadow-sm focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+								title={$t('app.archived_emails_page.delete_one')}
+								aria-label="{$t('app.archived_emails_page.delete_one')}: {hit.subject}"
+								onclick={() => deleteDialog?.ask(hit.id, hit.subject)}
+							>
+								<Trash class="h-4 w-4" />
+							</button>
 						</li>
 					{/each}
 				</ul>
@@ -417,3 +438,5 @@
 		</form>
 	</Dialog.Content>
 </Dialog.Root>
+
+<DeleteEmail bind:this={deleteDialog} onDeleted={afterDelete} />

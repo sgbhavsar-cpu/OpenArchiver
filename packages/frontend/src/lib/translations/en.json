@@ -692,6 +692,7 @@
 			"cc": "Cc",
 			"empty": "Select an email to read it here",
 			"open_full": "Open full page",
+			"open_popup": "Open full screen",
 			"load_error": "Could not load this email.",
 			"download_error": "Could not download the attachment."
 		},
@@ -720,6 +721,11 @@
 			"cancel": "Cancel",
 			"arrange_by": "Arrange by",
 			"select_all": "Select all",
+			"delete_one": "Delete email",
+			"delete_one_title": "Delete this email?",
+			"delete_one_description": "It will be permanently deleted, with its attachments. This cannot be undone.",
+			"delete_one_yes": "Yes, delete",
+			"delete_one_no": "No",
 			"select_page": "Select page",
 			"select_all_matching": "Select all {{count}} emails",
 			"selected_count": "{{count}} selected",
@@ -746,6 +752,8 @@
 			"no_subject": "(no subject)",
 			"filter_sender": "Sender",
 			"filter_domain": "Domain",
+			"filter_recipient": "Recipient",
+			"filter_recipientDomain": "Recipient domain",
 			"filter_from": "From",
 			"filter_to": "To"
 		},
@@ -1502,7 +1510,23 @@
 			"domains_hint": "Showing {{shown}} of {{count}}. Click a domain to see its senders.",
 			"senders": "Senders",
 			"senders_hint": "Showing {{shown}} of {{count}}. Click a sender to open their emails.",
-			"open": "Open emails"
+			"open": "Open emails",
+			"delete_all": "Delete all",
+			"delete_title": "Delete {{count}} emails?",
+			"delete_description": "All emails of {{name}} will be permanently deleted, with their attachments. This cannot be undone.",
+			"delete_period": "Only the period {{period}}.",
+			"delete_recipient_domain": "Only mail sent to {{domain}}.",
+			"delete_yes": "Yes, delete",
+			"delete_no": "No",
+			"deleting": "Deleting {{done}} / {{total}}",
+			"stop": "Stop",
+			"delete_error": "Failed to delete emails",
+			"no_recipient": "(no recipient)",
+			"to_chip": "Sent to {{domain}}",
+			"recipient_domains": "Recipient domains",
+			"recipient_domains_hint": "Showing {{shown}} of {{count}}. Click a domain to see its recipients.",
+			"recipients": "Recipients",
+			"recipients_hint": "Showing {{shown}} of {{count}}. Counts To, CC and BCC."
 		}
 	}
 }

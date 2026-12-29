@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ExternalLink from 'lucide-svelte/icons/external-link';
+	import Trash from 'lucide-svelte/icons/trash-2';
 
 	interface Row {
 		key: string;
@@ -14,12 +15,16 @@
 		selected = null,
 		onSelect,
 		openLabel,
+		onDelete,
+		deleteLabel = '',
 	}: {
 		rows: Row[];
 		selected?: string | null;
 		/** Omitted when a row has nothing to drill into; clicking it then opens the emails. */
 		onSelect?: (key: string) => void;
 		openLabel: string;
+		onDelete?: (key: string, label: string, count: number) => void;
+		deleteLabel?: string;
 	} = $props();
 
 	const max = $derived(Math.max(1, ...rows.map((r) => r.count)));
@@ -68,6 +73,17 @@
 			>
 				<ExternalLink class="h-4 w-4" />
 			</a>
+			{#if onDelete}
+				<button
+					type="button"
+					class="text-muted-foreground hover:text-destructive cursor-pointer p-1.5"
+					title={deleteLabel}
+					aria-label="{deleteLabel}: {row.label}"
+					onclick={() => onDelete(row.key, row.label, row.count)}
+				>
+					<Trash class="h-4 w-4" />
+				</button>
+			{/if}
 		</li>
 	{/each}
 </ul>

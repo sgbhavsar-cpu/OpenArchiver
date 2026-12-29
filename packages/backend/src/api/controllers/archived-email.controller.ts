@@ -23,7 +23,14 @@ function readFilters(req: Request): EmailListFilters | null {
 	const valid = (d?: string) =>
 		d === undefined || (/^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)));
 	if (!valid(from) || !valid(to)) return null;
-	return { sender: text('sender'), domain: text('domain'), from, to };
+	return {
+		sender: text('sender'),
+		domain: text('domain'),
+		recipient: text('recipient'),
+		recipientDomain: text('recipientDomain'),
+		from,
+		to,
+	};
 }
 
 export class ArchivedEmailController {

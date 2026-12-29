@@ -6,6 +6,8 @@
 	import { Button } from '$lib/components/ui/button';
 	import Paperclip from 'lucide-svelte/icons/paperclip';
 	import ExternalLink from 'lucide-svelte/icons/external-link';
+	import Maximize from 'lucide-svelte/icons/maximize-2';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import EmailPreview from './EmailPreview.svelte';
 	import Highlight from './Highlight.svelte';
 	import Avatar from './Avatar.svelte';
@@ -17,11 +19,13 @@
 	let email = $state<ArchivedEmail | null>(null);
 	let loading = $state(false);
 	let errorMessage = $state('');
+	let fullScreen = $state(false);
 
 	$effect(() => {
 		const id = emailId;
 		email = null;
 		errorMessage = '';
+		fullScreen = false;
 		if (!id) return;
 
 		const controller = new AbortController();
@@ -95,17 +99,37 @@
 			{$t('app.components.email_preview.loading')}
 		</p>
 	{:else if email}
+		{@render message(false)}
+	{/if}
+</div>
+
+{#snippet message(inDialog: boolean)}
+	{#if email}
 		<div class="space-y-2 border-b p-4 text-sm">
 			<div class="flex items-start justify-between gap-2">
 				<h2 class="text-xl break-words">
 					<Highlight text={email.subject || $t('app.archive.no_subject')} {terms} />
 				</h2>
-				<a href={fullPageUrl} title={$t('app.reading_pane.open_full')}>
-					<Button variant="outline" size="sm">
+				{#if inDialog}
+					<a
+						class="text-muted-foreground hover:text-foreground mr-8 p-1"
+						href={fullPageUrl}
+						title={$t('app.reading_pane.open_full')}
+						aria-label={$t('app.reading_pane.open_full')}
+					>
 						<ExternalLink class="h-4 w-4" />
-						<span class="sr-only">{$t('app.reading_pane.open_full')}</span>
+					</a>
+				{:else}
+					<Button
+						variant="outline"
+						size="sm"
+						title={$t('app.reading_pane.open_popup')}
+						aria-label={$t('app.reading_pane.open_popup')}
+						onclick={() => (fullScreen = true)}
+					>
+						<Maximize class="h-4 w-4" />
 					</Button>
-				</a>
+				{/if}
 			</div>
 			<div class="flex items-start gap-3">
 				<Avatar name={email.senderName || email.senderEmail} />
@@ -157,4 +181,17 @@
 			{/key}
 		</div>
 	{/if}
-</div>
+{/snippet}
+
+<Dialog.Root bind:open={fullScreen}>
+	<Dialog.Content
+		class="flex h-[95vh] w-[96vw] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
+		aria-describedby={undefined}
+	>
+		<Dialog.Title class="sr-only">{email?.subject || $t('app.archive.no_subject')}</Dialog.Title>
+		{#if errorMessage}
+			<p class="text-destructive p-3 text-sm" role="alert">{errorMessage}</p>
+		{/if}
+		{@render message(true)}
+	</Dialog.Content>
+</Dialog.Root>

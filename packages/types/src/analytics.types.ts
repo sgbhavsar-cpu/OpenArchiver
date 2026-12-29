@@ -4,6 +4,9 @@ export type EmailArrangement = 'date_desc' | 'date_asc' | 'sender' | 'domain' | 
 export interface EmailListFilters {
 	sender?: string;
 	domain?: string;
+	/** Matches any To, CC or BCC address. */
+	recipient?: string;
+	recipientDomain?: string;
 	/** yyyy-mm-dd, inclusive. */
 	from?: string;
 	to?: string;
@@ -15,6 +18,8 @@ export interface SelectableEmail {
 	sentAt: Date;
 	/** The sender, recipient, domain or subject group it belongs to; absent when arranged by date. */
 	key?: string;
+	/** The sender or recipient name, or the subject, to head the group with. */
+	name?: string | null;
 }
 
 export interface ArchiveAnalytics {
@@ -26,4 +31,9 @@ export interface ArchiveAnalytics {
 	domainCount: number;
 	senders: { sender: string; name: string | null; count: number }[];
 	senderCount: number;
+	/** Every To, CC and BCC address counts, so these add up to more than the total. */
+	recipientDomains: { domain: string; count: number }[];
+	recipientDomainCount: number;
+	recipients: { recipient: string; name: string | null; count: number }[];
+	recipientCount: number;
 }
