@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import * as Alert from '$lib/components/ui/alert/index.js';
 	import { t } from '$lib/translations';
 	import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
@@ -111,6 +112,12 @@
 
 	function handleSearch(e: SubmitEvent) {
 		e.preventDefault();
+		runSearch();
+	}
+
+	function applyFilters(e: SubmitEvent) {
+		e.preventDefault();
+		showFilters = false;
 		runSearch();
 	}
 
@@ -237,8 +244,9 @@
 			<button
 				type="button"
 				class="{chip} {showFilters ? 'bg-accent font-semibold' : ''}"
+				aria-haspopup="dialog"
 				aria-expanded={showFilters}
-				onclick={() => (showFilters = !showFilters)}
+				onclick={() => (showFilters = true)}
 			>
 				<SlidersHorizontal class="h-4 w-4" />
 				{$t('app.search_view.filters')}
@@ -248,42 +256,6 @@
 				{$t('app.search_view.close')}
 			</button>
 		</div>
-
-		{#if showFilters}
-			<div class="max-h-[50vh] max-w-xl space-y-3 overflow-auto rounded-md border p-3">
-				<label class="flex items-center gap-2 text-sm">
-					{$t('app.search.search_options')}
-					<select
-						class="bg-background rounded-md border px-2 py-1"
-						bind:value={matchingStrategy}
-					>
-						<option value="last">{$t('app.search.strategy_fuzzy')}</option>
-						<option value="all">{$t('app.search.strategy_verbatim')}</option>
-						<option value="frequency">{$t('app.search.strategy_frequency')}</option>
-					</select>
-				</label>
-				<AdvancedSearchPanel
-					availableSources={data.ingestionSources}
-					bind:selectedSources
-					bind:excludedSources
-					bind:fromAddresses
-					bind:notFromAddresses
-					bind:toAddresses
-					bind:notToAddresses
-					bind:ccAddresses
-					bind:bccAddresses
-					bind:mailboxes
-					bind:dateFrom
-					bind:dateTo
-					bind:searchIn
-					bind:hasAttachments
-					bind:sort
-				/>
-				<Button type="submit" class="w-full cursor-pointer">
-					{$t('app.search.search_button')}
-				</Button>
-			</div>
-		{/if}
 	</form>
 
 	{#if error}
@@ -402,3 +374,46 @@
 		</div>
 	</div>
 </div>
+
+<Dialog.Root bind:open={showFilters}>
+	<Dialog.Content
+		class="data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 left-auto right-0 top-0 flex h-dvh w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-y-0 border-r-0 p-0 sm:max-w-md"
+	>
+		<form onsubmit={applyFilters} class="flex min-h-0 flex-1 flex-col">
+			<div class="border-b px-4 py-4">
+				<Dialog.Title>{$t('app.search_view.filters')}</Dialog.Title>
+			</div>
+			<div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
+				<label class="flex items-center justify-between gap-2 text-sm font-medium">
+					{$t('app.search.search_options')}
+					<select class="bg-background rounded-md border px-2 py-1" bind:value={matchingStrategy}>
+						<option value="last">{$t('app.search.strategy_fuzzy')}</option>
+						<option value="all">{$t('app.search.strategy_verbatim')}</option>
+						<option value="frequency">{$t('app.search.strategy_frequency')}</option>
+					</select>
+				</label>
+				<AdvancedSearchPanel
+					availableSources={data.ingestionSources}
+					bind:selectedSources
+					bind:excludedSources
+					bind:fromAddresses
+					bind:notFromAddresses
+					bind:toAddresses
+					bind:notToAddresses
+					bind:ccAddresses
+					bind:bccAddresses
+					bind:mailboxes
+					bind:dateFrom
+					bind:dateTo
+					bind:searchIn
+					bind:hasAttachments
+				/>
+			</div>
+			<div class="border-t p-4">
+				<Button type="submit" class="w-full cursor-pointer">
+					{$t('app.search.search_button')}
+				</Button>
+			</div>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

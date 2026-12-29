@@ -1,8 +1,6 @@
 <script lang="ts">
-	import * as Collapsible from '$lib/components/ui/collapsible';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import * as Select from '$lib/components/ui/select';
-	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
@@ -43,7 +41,6 @@
 		dateTo = $bindable(''),
 		searchIn = $bindable([]),
 		hasAttachments = $bindable('any'),
-		sort = $bindable('date_desc'),
 	}: {
 		/** null = the user cannot list ingestion sources (no read:ingestion permission). */
 		availableSources?: { id: string; name: string }[] | null;
@@ -60,10 +57,7 @@
 		dateTo?: string;
 		searchIn?: string[];
 		hasAttachments?: string;
-		sort?: string;
 	} = $props();
-
-	let open = $state(true);
 
 	const scopes = [
 		'subject',
@@ -88,7 +82,6 @@
 			!!dateFrom || !!dateTo,
 			searchIn.length > 0,
 			hasAttachments !== 'any',
-			sort !== 'date_desc',
 		].filter(Boolean).length
 	);
 
@@ -132,7 +125,6 @@
 		dateTo = '';
 		searchIn = [];
 		hasAttachments = 'any';
-		sort = 'date_desc';
 	};
 
 	const sourceDropdownLabel = (ids: string[], fallback: string) =>
@@ -143,32 +135,13 @@
 		{ value: 'true', label: $t('app.search.attachments_with') },
 		{ value: 'false', label: $t('app.search.attachments_without') },
 	]);
-	const sortOptions = $derived([
-		{ value: 'date_desc', label: $t('app.search.sort_newest') },
-		{ value: 'date_asc', label: $t('app.search.sort_oldest') },
-		{ value: 'relevance', label: $t('app.search.sort_relevance') },
-	]);
 	const attachmentTrigger = $derived(
 		attachmentOptions.find((o) => o.value === hasAttachments)?.label ??
 			$t('app.search.attachments_any')
 	);
-	const sortTrigger = $derived(
-		sortOptions.find((o) => o.value === sort)?.label ?? $t('app.search.sort_newest')
-	);
 </script>
 
-<Collapsible.Root bind:open class="rounded-lg border">
-	<Collapsible.Trigger
-		class="text-muted-foreground hover:text-foreground flex w-full cursor-pointer items-center gap-2 px-4 py-2 text-sm font-medium"
-	>
-		<ChevronDown class="size-4 transition-transform {open ? 'rotate-180' : ''}" />
-		{$t('app.search.advanced_search')}
-		{#if activeCount > 0}
-			<Badge variant="secondary">{activeCount}</Badge>
-		{/if}
-	</Collapsible.Trigger>
-	<Collapsible.Content>
-		<div class="grid gap-4 border-t p-4">
+<div class="space-y-4">
 			{#if availableSources && availableSources.length > 0}
 				<div class="space-y-1.5">
 					<Label>{$t('app.search.sources')}</Label>
@@ -359,33 +332,10 @@
 					</Select.Content>
 				</Select.Root>
 			</div>
-			<div class="space-y-1.5">
-				<Label>{$t('app.search.sort_by')}</Label>
-				<Select.Root type="single" bind:value={sort}>
-					<Select.Trigger class="w-full cursor-pointer">
-						{sortTrigger}
-					</Select.Trigger>
-					<Select.Content>
-						{#each sortOptions as option (option.value)}
-							<Select.Item
-								value={option.value}
-								label={option.label}
-								class="cursor-pointer"
-							>
-								{option.label}
-							</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</div>
-		</div>
-		{#if activeCount > 0}
-			<div class="border-t px-4 py-2">
-				<Button variant="ghost" size="sm" onclick={clearAll}>
-					<X class="mr-1 size-4" />
-					{$t('app.search.clear_filters')}
-				</Button>
-			</div>
-		{/if}
-	</Collapsible.Content>
-</Collapsible.Root>
+	{#if activeCount > 0}
+		<Button variant="ghost" size="sm" onclick={clearAll}>
+			<X class="mr-1 size-4" />
+			{$t('app.search.clear_filters')}
+		</Button>
+	{/if}
+</div>
