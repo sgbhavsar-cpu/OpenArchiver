@@ -91,6 +91,12 @@ export const createArchivedEmailRouter = (
 	 *         $ref: '#/components/responses/Unauthorized'
 	 */
 	router.get(
+		'/ingestion-source/:ingestionSourceId/analytics',
+		requirePermission('read', 'archive'),
+		archivedEmailController.getAnalytics
+	);
+
+	router.get(
 		'/ingestion-source/:ingestionSourceId/folders',
 		requirePermission('read', 'archive'),
 		archivedEmailController.getFolders

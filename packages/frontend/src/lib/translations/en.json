@@ -717,7 +717,23 @@
 			"bulk_delete_confirmation_description": "This action cannot be undone and will permanently remove the selected emails and their attachments.",
 			"deleting": "Deleting",
 			"confirm": "Confirm",
-			"cancel": "Cancel"
+			"cancel": "Cancel",
+			"arrange_by": "Arrange by",
+			"arrange_date_desc": "Date (newest)",
+			"arrange_date_asc": "Date (oldest)",
+			"arrange_sender": "Sender",
+			"arrange_domain": "Domain",
+			"arrange_subject": "Subject",
+			"today": "Today",
+			"yesterday": "Yesterday",
+			"last_week": "Last week",
+			"earlier_this_month": "Earlier this month",
+			"last_month": "Last month",
+			"no_subject": "(no subject)",
+			"filter_sender": "Sender",
+			"filter_domain": "Domain",
+			"filter_from": "From",
+			"filter_to": "To"
 		},
 		"dashboard_page": {
 			"title": "Dashboard",
@@ -1455,6 +1471,24 @@
 			"stop": "Stop",
 			"done": "Deleted {{done}} emails and removed them from the search index.",
 			"failed": "{{count}} emails could not be deleted."
+		},
+		"analysis": {
+			"title": "Analysis",
+			"source": "Source",
+			"clear": "Remove filter",
+			"no_sender": "(no sender)",
+			"view": "View {{count}} emails",
+			"empty": "There is no mail to analyse here.",
+			"timeline": "Timeline",
+			"timeline_hint": "Click a period to filter the lists below",
+			"unit": "Timeline unit",
+			"by_month": "By month",
+			"by_year": "By year",
+			"domains": "Sender domains",
+			"domains_hint": "Showing {{shown}} of {{count}}. Click a domain to see its senders.",
+			"senders": "Senders",
+			"senders_hint": "Showing {{shown}} of {{count}}. Click a sender to open their emails.",
+			"open": "Open emails"
 		}
 	}
 }

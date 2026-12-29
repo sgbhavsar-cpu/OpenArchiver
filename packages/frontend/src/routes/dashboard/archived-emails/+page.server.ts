@@ -2,7 +2,12 @@ import { api } from '$lib/server/api';
 import { error } from '@sveltejs/kit';
 import type { FolderCount } from '$lib/folders';
 import type { PageServerLoad } from './$types';
-import type { IngestionSource, PaginatedArchivedEmails } from '@open-archiver/types';
+import type {
+	EmailArrangement,
+	EmailListFilters,
+	IngestionSource,
+	PaginatedArchivedEmails,
+} from '@open-archiver/types';
 
 export const load: PageServerLoad = async (event) => {
 	const { url } = event;
@@ -35,6 +40,14 @@ export const load: PageServerLoad = async (event) => {
 	// Use the provided ingestionSourceId, or default to the first one if it's not provided.
 	const selectedIngestionSourceId = ingestionSourceId || ingestionSources[0]?.id;
 
+	const arrange = (url.searchParams.get('arrange') ?? 'date_desc') as EmailArrangement;
+	// Present-but-empty is meaningful for sender and domain (mail with no sender).
+	const filters: EmailListFilters = {};
+	for (const key of ['sender', 'domain', 'from', 'to'] as const) {
+		const value = url.searchParams.get(key);
+		if (value !== null) filters[key] = value;
+	}
+
 	let folders: FolderCount[] = [];
 	// null means "all folders".
 	let selectedFolder: string | null = null;
@@ -57,7 +70,7 @@ export const load: PageServerLoad = async (event) => {
 			selectedFolder = folderParam;
 		}
 
-		const query = new URLSearchParams({ page, limit });
+		const query = new URLSearchParams({ page, limit, arrange, ...filters });
 		if (selectedFolder !== null) query.set('folder', selectedFolder);
 		const emailsResponse = await api(
 			`/archived-emails/ingestion-source/${selectedIngestionSourceId}?${query}`,
@@ -79,5 +92,7 @@ export const load: PageServerLoad = async (event) => {
 		selectedIngestionSourceId,
 		folders,
 		selectedFolder,
+		arrange,
+		filters,
 	};
 };

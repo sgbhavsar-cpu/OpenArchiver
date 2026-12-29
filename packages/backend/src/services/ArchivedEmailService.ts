@@ -1,4 +1,4 @@
-import { count, desc, eq, asc, and, inArray, ne, or, isNull } from 'drizzle-orm';
+import { count, desc, eq, asc, and, inArray, ne, or, isNull, sql, SQL } from 'drizzle-orm';
 import { db } from '../database';
 import {
 	archivedEmails,
@@ -13,6 +13,9 @@ import type {
 	ArchivedEmail,
 	Recipient,
 	ThreadEmail,
+	ArchiveAnalytics,
+	EmailArrangement,
+	EmailListFilters,
 } from '@open-archiver/types';
 import { StorageService } from './StorageService';
 import { SearchService } from './SearchService';
@@ -28,6 +31,31 @@ interface DbRecipients {
 	to: { name: string; address: string }[];
 	cc: { name: string; address: string }[];
 	bcc: { name: string; address: string }[];
+}
+
+// No bound parameters in these: the same expression is used in SELECT and GROUP BY.
+const senderKey = sql<string>`lower(coalesce(${archivedEmails.senderEmail}, ''))`;
+const domainKey = sql<string>`split_part(lower(coalesce(${archivedEmails.senderEmail}, '')), '@', 2)`;
+/** The subject without reply and forward prefixes, so a conversation groups together. */
+const subjectKey = sql<string>`btrim(regexp_replace(lower(coalesce(${archivedEmails.subject}, '')), '^\\s*((re|fw|fwd)\\s*:\\s*)+', ''))`;
+const monthKey = sql<string>`to_char(${archivedEmails.sentAt} at time zone 'UTC', 'YYYY-MM')`;
+
+const GROUP_KEYS: Partial<Record<EmailArrangement, SQL<string>>> = {
+	sender: senderKey,
+	domain: domainKey,
+	subject: subjectKey,
+};
+
+/** Sender, domain and date-range conditions. Dates are whole UTC days, both ends included. */
+function listConditions({ sender, domain, from, to }: EmailListFilters): (SQL | undefined)[] {
+	return [
+		sender === undefined ? undefined : sql`${senderKey} = ${sender.toLowerCase()}`,
+		domain === undefined ? undefined : sql`${domainKey} = ${domain.toLowerCase()}`,
+		from ? sql`${archivedEmails.sentAt} >= ${`${from}T00:00:00Z`}::timestamptz` : undefined,
+		to
+			? sql`${archivedEmails.sentAt} < ${`${to}T00:00:00Z`}::timestamptz + interval '1 day'`
+			: undefined,
+	];
 }
 
 async function streamToBuffer(stream: Readable): Promise<Buffer> {
@@ -58,7 +86,9 @@ export class ArchivedEmailService {
 		limit: number,
 		userId: string,
 		/** Exact folder path; '' means emails with no folder; omitted means every folder. */
-		folder?: string
+		folder?: string,
+		arrange: EmailArrangement = 'date_desc',
+		filters: EmailListFilters = {}
 	): Promise<PaginatedArchivedEmails> {
 		const offset = (page - 1) * limit;
 		const { drizzleFilter } = await FilterBuilder.create(userId, 'archive', 'read');
@@ -72,7 +102,8 @@ export class ArchivedEmailService {
 				: folder === ''
 					? or(isNull(archivedEmails.path), eq(archivedEmails.path, ''))
 					: eq(archivedEmails.path, folder);
-		const where = and(sourceFilter, drizzleFilter, folderFilter);
+		const where = and(sourceFilter, drizzleFilter, folderFilter, ...listConditions(filters));
+		const groupKey = GROUP_KEYS[arrange];
 
 		const countQuery = db
 			.select({
@@ -91,7 +122,12 @@ export class ArchivedEmailService {
 			.select()
 			.from(archivedEmails)
 			.leftJoin(ingestionSources, eq(archivedEmails.ingestionSourceId, ingestionSources.id))
-			.orderBy(desc(archivedEmails.sentAt))
+			.orderBy(
+				...(groupKey ? [asc(groupKey)] : []),
+				arrange === 'date_asc' ? asc(archivedEmails.sentAt) : desc(archivedEmails.sentAt),
+				// Ties must not move between pages.
+				asc(archivedEmails.id)
+			)
 			.limit(limit)
 			.offset(offset);
 
@@ -101,6 +137,26 @@ export class ArchivedEmailService {
 
 		const results = await itemsQuery;
 		const items = results.map((r) => r.archived_emails);
+
+		// Full size of each group shown, which may run over more than this page.
+		let groupCounts: Record<string, number> | undefined;
+		if (groupKey && items.length) {
+			const ids = items.map((item) => item.id);
+			const onPage = db
+				.select({ key: groupKey })
+				.from(archivedEmails)
+				.where(inArray(archivedEmails.id, ids));
+			const rows = await db
+				.select({ key: groupKey, count: count(archivedEmails.id) })
+				.from(archivedEmails)
+				.leftJoin(
+					ingestionSources,
+					eq(archivedEmails.ingestionSourceId, ingestionSources.id)
+				)
+				.where(and(where, sql`${groupKey} in ${onPage}`))
+				.groupBy(groupKey);
+			groupCounts = Object.fromEntries(rows.map((row) => [row.key, row.count]));
+		}
 
 		return {
 			items: items.map((item) => ({
@@ -112,6 +168,7 @@ export class ArchivedEmailService {
 			total: total.count,
 			page,
 			limit,
+			groupCounts,
 		};
 	}
 
@@ -133,6 +190,65 @@ export class ArchivedEmailService {
 			.groupBy(archivedEmails.path);
 
 		return rows.map((row) => ({ path: row.path ?? '', count: row.count }));
+	}
+
+	/**
+	 * Counts by month, sender domain and sender for one source. The month list ignores the date
+	 * range and the domain list ignores the chosen domain, so both stay usable for switching.
+	 */
+	public static async getAnalytics(
+		ingestionSourceId: string,
+		userId: string,
+		{ domain, from, to }: EmailListFilters
+	): Promise<ArchiveAnalytics> {
+		const { drizzleFilter } = await FilterBuilder.create(userId, 'archive', 'read');
+		const groupIds = await IngestionService.findGroupSourceIds(ingestionSourceId);
+		const scope = and(IngestionService.groupScopeFilter(groupIds), drizzleFilter);
+		const join = eq(archivedEmails.ingestionSourceId, ingestionSources.id);
+		const n = count(archivedEmails.id);
+		const countWhere = async (filters: EmailListFilters) => {
+			const [row] = await db
+				.select({ n })
+				.from(archivedEmails)
+				.leftJoin(ingestionSources, join)
+				.where(and(scope, ...listConditions(filters)));
+			return row.n;
+		};
+
+		const months = await db
+			.select({ month: monthKey, count: n })
+			.from(archivedEmails)
+			.leftJoin(ingestionSources, join)
+			.where(and(scope, ...listConditions({ domain })))
+			.groupBy(monthKey)
+			.orderBy(asc(monthKey));
+		const domains = await db
+			.select({ domain: domainKey, count: n })
+			.from(archivedEmails)
+			.leftJoin(ingestionSources, join)
+			.where(and(scope, ...listConditions({ from, to })))
+			.groupBy(domainKey)
+			.orderBy(desc(n), asc(domainKey));
+		const senders = await db
+			.select({
+				sender: senderKey,
+				name: sql<string | null>`max(${archivedEmails.senderName})`,
+				count: n,
+			})
+			.from(archivedEmails)
+			.leftJoin(ingestionSources, join)
+			.where(and(scope, ...listConditions({ domain, from, to })))
+			.groupBy(senderKey)
+			.orderBy(desc(n), asc(senderKey));
+
+		return {
+			total: await countWhere({ domain, from, to }),
+			months,
+			domains: domains.slice(0, 100),
+			domainCount: domains.length,
+			senders: senders.slice(0, 100),
+			senderCount: senders.length,
+		};
 	}
 
 	/**

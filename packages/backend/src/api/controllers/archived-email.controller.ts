@@ -1,7 +1,22 @@
+import type { EmailArrangement, EmailListFilters } from '@open-archiver/types';
 import { Request, Response } from 'express';
 import { ArchivedEmailService } from '../../services/ArchivedEmailService';
 import { UserService } from '../../services/UserService';
 import { checkDeletionEnabled } from '../../helpers/deletionGuard';
+
+const ARRANGEMENTS: EmailArrangement[] = ['date_desc', 'date_asc', 'sender', 'domain', 'subject'];
+
+/** Null when a date is malformed: ignoring it would silently widen the result. */
+function readFilters(req: Request): EmailListFilters | null {
+	const text = (key: string) =>
+		typeof req.query[key] === 'string' ? (req.query[key] as string) : undefined;
+	const from = text('from') || undefined;
+	const to = text('to') || undefined;
+	const valid = (d?: string) =>
+		d === undefined || (/^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)));
+	if (!valid(from) || !valid(to)) return null;
+	return { sender: text('sender'), domain: text('domain'), from, to };
+}
 
 export class ArchivedEmailController {
 	private userService = new UserService();
@@ -16,16 +31,44 @@ export class ArchivedEmailController {
 				return res.status(401).json({ message: req.t('errors.unauthorized') });
 			}
 
+			const filters = readFilters(req);
+			if (!filters) return res.status(400).json({ message: 'Invalid date' });
+
 			const result = await ArchivedEmailService.getArchivedEmails(
 				ingestionSourceId,
 				page,
 				limit,
 				userId,
-				typeof req.query.folder === 'string' ? req.query.folder : undefined
+				typeof req.query.folder === 'string' ? req.query.folder : undefined,
+				ARRANGEMENTS.find((a) => a === req.query.arrange),
+				filters
 			);
 			return res.status(200).json(result);
 		} catch (error) {
 			console.error('Get archived emails error:', error);
+			return res.status(500).json({ message: req.t('errors.internalServerError') });
+		}
+	};
+
+	public getAnalytics = async (req: Request, res: Response): Promise<Response> => {
+		try {
+			const userId = req.user?.sub;
+			if (!userId) {
+				return res.status(401).json({ message: req.t('errors.unauthorized') });
+			}
+			const filters = readFilters(req);
+			if (!filters) return res.status(400).json({ message: 'Invalid date' });
+			return res
+				.status(200)
+				.json(
+					await ArchivedEmailService.getAnalytics(
+						req.params.ingestionSourceId,
+						userId,
+						filters
+					)
+				);
+		} catch (error) {
+			console.error('Get analytics error:', error);
 			return res.status(500).json({ message: req.t('errors.internalServerError') });
 		}
 	};

@@ -62,6 +62,8 @@ export interface ArchivedEmail {
  * Represents a paginated list of archived emails.
  */
 export interface PaginatedArchivedEmails {
+	/** Full size of each sender, domain or subject group present on this page. */
+	groupCounts?: Record<string, number>;
 	items: ArchivedEmail[];
 	total: number;
 	page: number;

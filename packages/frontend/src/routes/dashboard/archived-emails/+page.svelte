@@ -17,6 +17,10 @@
 	import ReadingPane from '$lib/components/custom/ReadingPane.svelte';
 	import { buildFolderTree } from '$lib/folders';
 	import MailListItem from '$lib/components/custom/MailListItem.svelte';
+	import { groupEmails } from '$lib/mailGroups';
+	import ChevronDown from 'lucide-svelte/icons/chevron-down';
+	import X from 'lucide-svelte/icons/x';
+	import type { EmailArrangement } from '@open-archiver/types';
 
 	let { data }: { data: PageData } = $props();
 
@@ -31,13 +35,40 @@
 	const selectedFolder = $derived(data.selectedFolder);
 	const totalInSource = $derived(data.folders.reduce((sum, f) => sum + f.count, 0));
 
-	/** List URL for the current source and folder. */
-	const listUrl = (folder: string | null, page = 1) => {
+	const arrangements: EmailArrangement[] = ['date_desc', 'date_asc', 'sender', 'domain', 'subject'];
+	const filterKeys = ['sender', 'domain', 'from', 'to'] as const;
+
+	let collapsed = $state<string[]>([]);
+	const groups = $derived(
+		groupEmails(archivedEmails.items, data.arrange, {
+			today: $t('app.archived_emails_page.today'),
+			yesterday: $t('app.archived_emails_page.yesterday'),
+			lastWeek: $t('app.archived_emails_page.last_week'),
+			earlierThisMonth: $t('app.archived_emails_page.earlier_this_month'),
+			lastMonth: $t('app.archived_emails_page.last_month'),
+			noSender: $t('app.analysis.no_sender'),
+			noSubject: $t('app.archived_emails_page.no_subject'),
+		})
+	);
+	// Another page, folder or arrangement starts with every group open.
+	$effect(() => {
+		data.archivedEmails;
+		collapsed = [];
+	});
+
+	/** List URL for the current source, keeping the arrangement and filters. */
+	const listUrl = (
+		folder: string | null,
+		page = 1,
+		{ arrange = data.arrange, filters = data.filters } = {}
+	) => {
 		const params = new URLSearchParams({
 			ingestionSourceId: selectedIngestionSourceId ?? '',
 			folder: folder ?? '*',
 			page: String(page),
 			limit: String(archivedEmails.limit),
+			arrange,
+			...filters,
 		});
 		return `/dashboard/archived-emails?${params}`;
 	};
@@ -191,10 +222,69 @@
 					? true
 					: ((someCurrentPageSelected ? 'indeterminate' : false) as any)}
 			/>
-			<span class="text-muted-foreground text-xs">{archivedEmails.total}</span>
+			<span class="text-muted-foreground flex-1 text-xs">{archivedEmails.total}</span>
+			<label class="text-muted-foreground flex items-center gap-1.5 text-xs">
+				{$t('app.archived_emails_page.arrange_by')}
+				<select
+					class="bg-background text-foreground rounded-md border px-1.5 py-1"
+					value={data.arrange}
+					onchange={(e) =>
+						goto(
+							listUrl(selectedFolder, 1, {
+								arrange: e.currentTarget.value as EmailArrangement,
+							}),
+							{ keepFocus: true, noScroll: true }
+						)}
+				>
+					{#each arrangements as option (option)}
+						<option value={option}>{$t(`app.archived_emails_page.arrange_${option}`)}</option>
+					{/each}
+				</select>
+			</label>
 		</div>
+		{#if filterKeys.some((key) => data.filters[key] !== undefined)}
+			<div class="flex flex-wrap gap-1.5 border-b px-3 py-2">
+				{#each filterKeys as key (key)}
+					{#if data.filters[key] !== undefined}
+						{@const rest = Object.fromEntries(
+							Object.entries(data.filters).filter(([name]) => name !== key)
+						)}
+						<a
+							class="hover:bg-muted flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs"
+							href={listUrl(selectedFolder, 1, { filters: rest })}
+							title={$t('app.analysis.clear')}
+						>
+							{$t(`app.archived_emails_page.filter_${key}`)}:
+							{data.filters[key] || $t('app.analysis.no_sender')}
+							<X class="h-3 w-3" />
+						</a>
+					{/if}
+				{/each}
+			</div>
+		{/if}
 		<ul class="min-h-0 flex-1 overflow-auto">
-			{#each archivedEmails.items as email (email.id)}
+			{#each groups as group (group.key)}
+				{@const open = !collapsed.includes(group.key)}
+				<li class="bg-background sticky top-0 z-10 border-b">
+					<button
+						type="button"
+						class="hover:bg-muted flex w-full cursor-pointer items-center gap-1.5 px-3 py-1.5 text-left text-xs font-semibold"
+						aria-expanded={open}
+						onclick={() =>
+							(collapsed = open
+								? [...collapsed, group.key]
+								: collapsed.filter((key) => key !== group.key))}
+					>
+						<ChevronDown class="h-3.5 w-3.5 shrink-0 {open ? '' : '-rotate-90'}" />
+						<span class="truncate">{group.label}</span>
+						{#if archivedEmails.groupCounts}
+							<span class="text-muted-foreground font-normal">
+								{archivedEmails.groupCounts[group.key]}
+							</span>
+						{/if}
+					</button>
+				</li>
+				{#each open ? group.emails : [] as email (email.id)}
 				<li
 					class="flex items-start gap-3 border-b px-3 py-2 text-sm {openEmailId === email.id
 						? 'bg-accent'
@@ -225,6 +315,7 @@
 						/>
 					</a>
 				</li>
+				{/each}
 			{:else}
 				<li class="text-muted-foreground p-4 text-center text-sm">
 					{$t('app.archived_emails_page.no_emails_found')}
