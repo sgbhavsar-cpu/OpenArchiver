@@ -23,6 +23,7 @@ import type {
 } from '@open-archiver/types';
 import { buildEmailSearchFilter } from '../helpers/meiliFilter';
 import { FilterBuilder } from './FilterBuilder';
+import { resolveTextFilters } from './TextFilterService';
 import { AuditService } from './AuditService';
 import { IngestionService } from './IngestionService';
 import { logger } from '../config/logger';
@@ -412,7 +413,7 @@ export class SearchService {
 			if (filters.excludeSources?.length) {
 				expanded.excludeSources = await this.expandSourceGroups(filters.excludeSources);
 			}
-			userFilter = buildEmailSearchFilter(expanded);
+			userFilter = buildEmailSearchFilter(await resolveTextFilters(expanded));
 		}
 
 		// Access-control filter: the user may only search emails they are allowed to see.
@@ -602,6 +603,8 @@ export class SearchService {
 				'userEmail',
 				'hasAttachments',
 				'path',
+				// For the subject filter, which is matched in the database.
+				'id',
 				// The halves of each address, so the `*@domain` and `name@*` filters are exact
 				// facet matches rather than a scan of every value (#438).
 				'fromDomain',

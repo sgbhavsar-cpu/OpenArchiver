@@ -48,7 +48,27 @@ export interface SearchFilters {
 	bcc?: string[];
 	/** Exact source folder path. */
 	folder?: string;
+	/** Words the subject must contain. */
+	subject?: string;
+	/** Fields whose values match any part of a name or address (or of the subject). */
+	partial?: TextFilterField[];
+	/** Fields whose values match whole words only. */
+	word?: TextFilterField[];
+	/** Internal: the emails a subject filter resolved to. */
+	ids?: string[];
 }
+
+/** Filters that take typed text. A field in neither `partial` nor `word` matches whole addresses. */
+export const TEXT_FILTER_FIELDS = [
+	'from',
+	'notFrom',
+	'to',
+	'notTo',
+	'cc',
+	'bcc',
+	'subject',
+] as const;
+export type TextFilterField = (typeof TEXT_FILTER_FIELDS)[number];
 
 export interface SearchQuery {
 	query: string;

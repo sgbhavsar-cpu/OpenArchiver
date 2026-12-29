@@ -1,7 +1,13 @@
 import { Request, Response } from 'express';
 import { SearchService } from '../../services/SearchService';
 import { MatchingStrategies } from 'meilisearch';
-import type { SearchFilters, SearchScope, SearchSortOption } from '@open-archiver/types';
+import {
+	TEXT_FILTER_FIELDS,
+	type SearchFilters,
+	type SearchScope,
+	type SearchSortOption,
+	type TextFilterField,
+} from '@open-archiver/types';
 import { normalizeEmailAddress } from '../../helpers/emailAddress';
 import { parseAddressPattern } from '../../helpers/meiliFilter';
 
@@ -128,6 +134,18 @@ export class SearchController {
 			// Not comma-split: folder names may contain commas.
 			if (typeof req.query.folder === 'string' && req.query.folder) {
 				filters.folder = req.query.folder;
+			}
+
+			if (typeof req.query.subject === 'string' && req.query.subject.trim()) {
+				filters.subject = req.query.subject.trim();
+			}
+			for (const mode of ['partial', 'word'] as const) {
+				const fields = csv(req.query[mode]) as TextFilterField[] | undefined;
+				if (fields?.some((field) => !TEXT_FILTER_FIELDS.includes(field))) {
+					res.status(400).json({ message: req.t('search.invalidParam') });
+					return;
+				}
+				if (fields) filters[mode] = fields;
 			}
 
 			const searchIn = csv(req.query.searchIn) as SearchScope[] | undefined;

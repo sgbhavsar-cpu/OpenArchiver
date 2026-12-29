@@ -94,13 +94,20 @@ const MAILBOX_FIELDS: AddressFields = {
 	localPart: 'userEmailLocalPart',
 };
 
+/** A filter no document satisfies. */
+const NO_MATCH = 'ingestionSourceId = "-1"';
+
 /**
  * One self-parenthesized clause for an address filter: each value goes to the field its pattern
  * names, and the per-field clauses are OR-ed to include (any may match) or AND-ed to exclude (none
  * may match). A value the controller should have rejected is matched as a literal, which is what
  * every value was before wildcards existed.
  */
-function addressClauses(values: string[], fields: AddressFields, exclude: boolean): string {
+function addressClauses(
+	values: string[],
+	fields: AddressFields,
+	exclude: boolean
+): string | undefined {
 	const byKind: Record<AddressPattern['kind'], string[]> = {
 		exact: [],
 		domain: [],
@@ -109,6 +116,11 @@ function addressClauses(values: string[], fields: AddressFields, exclude: boolea
 	for (const value of values) {
 		const pattern = parseAddressPattern(value) ?? { kind: 'exact', value };
 		byKind[pattern.kind].push(pattern.value);
+	}
+
+	// Typed text that matched no address: nothing to include, or nothing to leave out.
+	if (values.length === 0) {
+		return exclude ? undefined : NO_MATCH;
 	}
 
 	const clause = exclude ? notInClause : inClause;
@@ -140,22 +152,18 @@ export function buildEmailSearchFilter(filters: SearchFilters): string | undefin
 	if (filters.excludeSources?.length) {
 		clauses.push(notInClause('ingestionSourceId', filters.excludeSources));
 	}
-	if (filters.from?.length) {
-		clauses.push(addressClauses(filters.from, FROM_FIELDS, false));
-	}
-	if (filters.notFrom?.length) {
-		clauses.push(addressClauses(filters.notFrom, FROM_FIELDS, true));
-	}
-	if (filters.to?.length) {
-		// "Receiver" spans every recipient field: any of to/cc/bcc matching counts.
-		clauses.push(addressClauses(filters.to, RECIPIENT_FIELDS, false));
-	}
-	if (filters.notTo?.length) {
-		// Exclusion must hold across all recipient fields.
-		clauses.push(addressClauses(filters.notTo, RECIPIENT_FIELDS, true));
-	}
+	const addAddresses = (values: string[] | undefined, fields: AddressFields, exclude: boolean) => {
+		const clause = values && addressClauses(values, fields, exclude);
+		if (clause) clauses.push(clause);
+	};
+	addAddresses(filters.from, FROM_FIELDS, false);
+	addAddresses(filters.notFrom, FROM_FIELDS, true);
+	// "Receiver" spans every recipient field: any of to/cc/bcc matching counts.
+	addAddresses(filters.to, RECIPIENT_FIELDS, false);
+	// Exclusion must hold across all recipient fields.
+	addAddresses(filters.notTo, RECIPIENT_FIELDS, true);
 	if (filters.mailboxes?.length) {
-		clauses.push(addressClauses(filters.mailboxes, MAILBOX_FIELDS, false));
+		addAddresses(filters.mailboxes, MAILBOX_FIELDS, false);
 	}
 	if (filters.dateFrom) {
 		clauses.push(`timestamp >= ${utcDayRange(filters.dateFrom).start}`);
@@ -172,11 +180,14 @@ export function buildEmailSearchFilter(filters: SearchFilters): string | undefin
 	}
 	// Exact addresses only: the address halves behind `*@domain` are indexed across to, cc and bcc
 	// together, so they cannot tell the three fields apart. The controller rejects wildcards here.
-	if (filters.cc?.length) {
-		clauses.push(inClause('cc', filters.cc));
+	if (filters.cc) {
+		clauses.push(filters.cc.length ? inClause('cc', filters.cc) : NO_MATCH);
 	}
-	if (filters.bcc?.length) {
-		clauses.push(inClause('bcc', filters.bcc));
+	if (filters.bcc) {
+		clauses.push(filters.bcc.length ? inClause('bcc', filters.bcc) : NO_MATCH);
+	}
+	if (filters.ids) {
+		clauses.push(filters.ids.length ? inClause('id', filters.ids) : NO_MATCH);
 	}
 
 	if (filters.folder) {

@@ -46,12 +46,14 @@
 			: [];
 	let selectedSources = $state(csvToList(initial.sources));
 	let excludedSources = $state(csvToList(initial.excludeSources));
-	let fromAddresses = $state(csvToList(initial.from));
-	let notFromAddresses = $state(csvToList(initial.notFrom));
-	let toAddresses = $state(csvToList(initial.to));
-	let notToAddresses = $state(csvToList(initial.notTo));
-	let ccAddresses = $state(csvToList(initial.cc));
-	let bccAddresses = $state(csvToList(initial.bcc));
+	let from = $state(initial.from ?? '');
+	let notFrom = $state(initial.notFrom ?? '');
+	let to = $state(initial.to ?? '');
+	let notTo = $state(initial.notTo ?? '');
+	let cc = $state(initial.cc ?? '');
+	let bcc = $state(initial.bcc ?? '');
+	let subject = $state(initial.subject ?? '');
+	let exact = $state(csvToList(initial.exact));
 	let mailboxes = $state(csvToList(initial.mailboxes));
 	let dateFrom = $state(initial.dateFrom ?? '');
 	let dateTo = $state(initial.dateTo ?? '');
@@ -65,7 +67,7 @@
 	let openEmailId = $state<string | null>(null);
 
 	// The terms of the search that produced these results, not what is being typed now.
-	const searchTerms = $derived(parseSearchTerms(data.keywords));
+	const searchTerms = $derived(parseSearchTerms(data.highlightText));
 	const terms = $derived(highlight ? searchTerms : []);
 
 	const sourceTrees = $derived(
@@ -91,12 +93,12 @@
 		};
 		setCsv('sources', selectedSources);
 		setCsv('excludeSources', excludedSources);
-		setCsv('from', fromAddresses);
-		setCsv('notFrom', notFromAddresses);
-		setCsv('to', toAddresses);
-		setCsv('notTo', notToAddresses);
-		setCsv('cc', ccAddresses);
-		setCsv('bcc', bccAddresses);
+		// Outlook separates names with a semicolon; commas work too.
+		for (const [key, value] of Object.entries({ from, notFrom, to, notTo, cc, bcc })) {
+			setCsv(key, csvToList(value.replace(/;/g, ',')));
+		}
+		if (subject.trim()) params.set('subject', subject.trim());
+		setCsv('exact', exact);
 		setCsv('mailboxes', mailboxes);
 		if (dateFrom) params.set('dateFrom', dateFrom);
 		if (dateTo) params.set('dateTo', dateTo);
@@ -135,12 +137,8 @@
 		matchingStrategy = 'last';
 		selectedSources = [];
 		excludedSources = [];
-		fromAddresses = [];
-		notFromAddresses = [];
-		toAddresses = [];
-		notToAddresses = [];
-		ccAddresses = [];
-		bccAddresses = [];
+		from = notFrom = to = notTo = cc = bcc = subject = '';
+		exact = [];
 		mailboxes = [];
 		dateFrom = '';
 		dateTo = '';
@@ -417,12 +415,14 @@
 					availableSources={data.ingestionSources}
 					bind:selectedSources
 					bind:excludedSources
-					bind:fromAddresses
-					bind:notFromAddresses
-					bind:toAddresses
-					bind:notToAddresses
-					bind:ccAddresses
-					bind:bccAddresses
+					bind:from
+					bind:notFrom
+					bind:to
+					bind:notTo
+					bind:cc
+					bind:bcc
+					bind:subject
+					bind:exact
 					bind:mailboxes
 					bind:dateFrom
 					bind:dateTo

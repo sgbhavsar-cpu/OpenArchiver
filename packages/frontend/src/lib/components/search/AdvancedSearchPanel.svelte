@@ -5,6 +5,7 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
+	import { Switch } from '$lib/components/ui/switch';
 	import ChipInput from './ChipInput.svelte';
 	import { ChevronDown, X } from 'lucide-svelte';
 	import { t } from '$lib/translations';
@@ -30,12 +31,14 @@
 		availableSources = null,
 		selectedSources = $bindable([]),
 		excludedSources = $bindable([]),
-		fromAddresses = $bindable([]),
-		notFromAddresses = $bindable([]),
-		toAddresses = $bindable([]),
-		notToAddresses = $bindable([]),
-		ccAddresses = $bindable([]),
-		bccAddresses = $bindable([]),
+		from = $bindable(''),
+		notFrom = $bindable(''),
+		to = $bindable(''),
+		notTo = $bindable(''),
+		cc = $bindable(''),
+		bcc = $bindable(''),
+		subject = $bindable(''),
+		exact = $bindable([]),
 		mailboxes = $bindable([]),
 		dateFrom = $bindable(''),
 		dateTo = $bindable(''),
@@ -46,12 +49,15 @@
 		availableSources?: { id: string; name: string }[] | null;
 		selectedSources?: string[];
 		excludedSources?: string[];
-		fromAddresses?: string[];
-		notFromAddresses?: string[];
-		toAddresses?: string[];
-		notToAddresses?: string[];
-		ccAddresses?: string[];
-		bccAddresses?: string[];
+		from?: string;
+		notFrom?: string;
+		to?: string;
+		notTo?: string;
+		cc?: string;
+		bcc?: string;
+		subject?: string;
+		/** The text filters that match whole words only. */
+		exact?: string[];
 		mailboxes?: string[];
 		dateFrom?: string;
 		dateTo?: string;
@@ -72,12 +78,13 @@
 		[
 			selectedSources.length > 0,
 			excludedSources.length > 0,
-			fromAddresses.length > 0,
-			notFromAddresses.length > 0,
-			toAddresses.length > 0,
-			notToAddresses.length > 0,
-			ccAddresses.length > 0,
-			bccAddresses.length > 0,
+			!!from,
+			!!notFrom,
+			!!to,
+			!!notTo,
+			!!cc,
+			!!bcc,
+			!!subject,
 			mailboxes.length > 0,
 			!!dateFrom || !!dateTo,
 			searchIn.length > 0,
@@ -90,6 +97,10 @@
 	const clearDates = () => {
 		dateFrom = '';
 		dateTo = '';
+	};
+
+	const toggleExact = (field: string, on: boolean) => {
+		exact = on ? [...exact, field] : exact.filter((f) => f !== field);
 	};
 
 	const toggleScope = (scope: string, checked: boolean) => {
@@ -114,12 +125,8 @@
 	const clearAll = () => {
 		selectedSources = [];
 		excludedSources = [];
-		fromAddresses = [];
-		notFromAddresses = [];
-		toAddresses = [];
-		notToAddresses = [];
-		ccAddresses = [];
-		bccAddresses = [];
+		from = notFrom = to = notTo = cc = bcc = subject = '';
+		exact = [];
 		mailboxes = [];
 		dateFrom = '';
 		dateTo = '';
@@ -234,38 +241,41 @@
 				{/if}
 			</div>
 
-			<div class="space-y-1.5">
-				<Label for="filter-from">{$t('app.search.from_filter')}</Label>
-				<ChipInput
-					id="filter-from"
-					bind:values={fromAddresses}
-					placeholder={$t('app.search.add_value_hint')}
-				/>
-			</div>
-			<div class="space-y-1.5">
-				<Label for="filter-not-from">{$t('app.search.exclude_from')}</Label>
-				<ChipInput
-					id="filter-not-from"
-					bind:values={notFromAddresses}
-					placeholder={$t('app.search.add_value_hint')}
-				/>
-			</div>
-			<div class="space-y-1.5">
-				<Label for="filter-to">{$t('app.search.to_filter')}</Label>
-				<ChipInput
-					id="filter-to"
-					bind:values={toAddresses}
-					placeholder={$t('app.search.add_value_hint')}
-				/>
-			</div>
-			<div class="space-y-1.5">
-				<Label for="filter-not-to">{$t('app.search.exclude_to')}</Label>
-				<ChipInput
-					id="filter-not-to"
-					bind:values={notToAddresses}
-					placeholder={$t('app.search.add_value_hint')}
-				/>
-			</div>
+			{#snippet exactSwitch(field: string)}
+				<div class="flex shrink-0 items-center gap-1.5">
+					<Switch
+						id="exact-{field}"
+						checked={exact.includes(field)}
+						onCheckedChange={(on) => toggleExact(field, on)}
+					/>
+					<Label for="exact-{field}" class="cursor-pointer text-xs font-normal">
+						{$t('app.search.exact')}
+					</Label>
+				</div>
+			{/snippet}
+			{#snippet textFilter(field: string, label: string, value: string, set: (v: string) => void)}
+				<div class="space-y-1.5">
+					<Label for="filter-{field}">{label}</Label>
+					<div class="flex items-center gap-2">
+						<Input
+							id="filter-{field}"
+							autocomplete="off"
+							{value}
+							oninput={(e) => set(e.currentTarget.value)}
+						/>
+						{@render exactSwitch(field)}
+					</div>
+				</div>
+			{/snippet}
+
+			<p class="text-muted-foreground text-xs">{$t('app.search.text_filter_hint')}</p>
+			{@render textFilter('from', $t('app.search.from_filter'), from, (v) => (from = v))}
+			{@render textFilter('to', $t('app.search.to_filter'), to, (v) => (to = v))}
+			{@render textFilter('subject', $t('app.search.scope_subject'), subject, (v) => (subject = v))}
+			{@render textFilter('cc', $t('app.search.cc_filter'), cc, (v) => (cc = v))}
+			{@render textFilter('bcc', $t('app.search.bcc_filter'), bcc, (v) => (bcc = v))}
+			{@render textFilter('notFrom', $t('app.search.exclude_from'), notFrom, (v) => (notFrom = v))}
+			{@render textFilter('notTo', $t('app.search.exclude_to'), notTo, (v) => (notTo = v))}
 			<div class="space-y-1.5">
 				<Label for="filter-mailboxes">{$t('app.search.mailboxes')}</Label>
 				<ChipInput
@@ -275,26 +285,6 @@
 					loadSuggestions={loadMailboxSuggestions}
 				/>
 			</div>
-			<p class="text-muted-foreground text-xs">{$t('app.search.wildcard_hint')}</p>
-
-			<div class="space-y-1.5">
-				<Label for="filter-cc">{$t('app.search.cc_filter')}</Label>
-				<ChipInput
-					id="filter-cc"
-					bind:values={ccAddresses}
-					placeholder={$t('app.search.add_value_hint')}
-				/>
-			</div>
-			<div class="space-y-1.5">
-				<Label for="filter-bcc">{$t('app.search.bcc_filter')}</Label>
-				<ChipInput
-					id="filter-bcc"
-					bind:values={bccAddresses}
-					placeholder={$t('app.search.add_value_hint')}
-				/>
-			</div>
-			<p class="text-muted-foreground text-xs">{$t('app.search.cc_bcc_hint')}</p>
-
 			<div class="space-y-1.5">
 				<Label>{$t('app.search.search_in')}</Label>
 				<div class="flex flex-wrap gap-x-4 gap-y-2">

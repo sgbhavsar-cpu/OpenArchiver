@@ -1,6 +1,7 @@
 import type { PageServerLoad, RequestEvent } from './$types';
 import { api } from '$lib/server/api';
 import type { FolderCount } from '$lib/folders';
+import { parseSearchQuery } from '$lib/searchQuery';
 import type { SearchResult, SafeIngestionSource } from '@open-archiver/types';
 
 import type { MatchingStrategy } from '@open-archiver/types';
@@ -22,7 +23,12 @@ const FILTER_PARAMS = [
 	'bcc',
 	'sort',
 	'folder',
+	'subject',
+	'exact',
 ] as const;
+
+/** The filters typed as text, which match part of a name unless marked exact. */
+const TEXT_FIELDS = ['from', 'notFrom', 'to', 'notTo', 'cc', 'bcc', 'subject'] as const;
 
 export type SearchFilterParams = Partial<Record<(typeof FILTER_PARAMS)[number], string>>;
 
@@ -33,24 +39,43 @@ async function performSearch(
 	filterParams: SearchFilterParams,
 	event: RequestEvent
 ) {
-	const hasFilters = Object.keys(filterParams).length > 0;
-	const base = { keywords, page, matchingStrategy, filterParams };
+	// Prefixes typed in the search box add to what the filter panel holds.
+	const typed = parseSearchQuery(keywords);
+	const params: Record<string, string> = { ...filterParams };
+	for (const [key, value] of Object.entries(typed.filters)) {
+		const joined = params[key] && (TEXT_FIELDS as readonly string[]).includes(key);
+		params[key] = joined ? `${params[key]}${key === 'subject' ? ' ' : ','}${value}` : value;
+	}
+	const exact = new Set([...(params.exact?.split(',') ?? []), ...typed.exact]);
+	delete params.exact;
+	const present = TEXT_FIELDS.filter((field) => params[field]);
+	const word = present.filter((field) => exact.has(field));
+	const partial = present.filter((field) => !exact.has(field));
+	if (word.length) params.word = word.join(',');
+	if (partial.length) params.partial = partial.join(',');
 
-	if (!keywords && !hasFilters) {
-		return { searchResult: null, ...base, keywords: '', page: 1 };
+	const highlightText = [typed.text, params.subject, params.from, params.to]
+		.filter(Boolean)
+		.join(' ')
+		.replace(/,/g, ' ');
+	const hasFilters = Object.keys(params).length > 0;
+	const base = { keywords, page, matchingStrategy, filterParams, highlightText };
+
+	if (!typed.text && !hasFilters) {
+		return { searchResult: null, ...base, page: 1 };
 	}
 
 	try {
 		const query = new URLSearchParams();
-		if (keywords) query.set('keywords', keywords);
+		if (typed.text) query.set('keywords', typed.text);
 		query.set('page', String(page));
 		query.set('limit', '20');
 		query.set('matchingStrategy', matchingStrategy);
-		for (const [key, value] of Object.entries(filterParams)) {
+		for (const [key, value] of Object.entries(params)) {
 			if (value) query.set(key, value);
 		}
 		// Keyword searches rank by relevance unless a date order was picked.
-		if (!query.has('sort') && keywords) query.set('sort', 'relevance');
+		if (!query.has('sort') && typed.text) query.set('sort', 'relevance');
 
 		const response = await api(`/search?${query.toString()}`, event, { method: 'GET' });
 
