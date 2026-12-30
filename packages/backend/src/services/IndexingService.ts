@@ -27,6 +27,7 @@ import {
 import { logger } from '../config/logger';
 import { config } from '../config';
 import { MeiliSearchApiError } from 'meilisearch';
+import { SemanticService } from './SemanticService';
 
 interface DbRecipients {
 	to: { name: string; address: string }[];
@@ -87,6 +88,12 @@ function isDocumentRejection(error: unknown): boolean {
 		status !== 429
 	);
 }
+
+/**
+ * Once the index has an embedder, a new document must say that it has no vectors yet.
+ * SemanticService adds them afterwards.
+ */
+const withoutVectors = (doc: EmailDocument) => ({ ...doc, _vectors: { default: null } });
 
 export class IndexingService {
 	private dbService: DatabaseService;
@@ -318,7 +325,11 @@ export class IndexingService {
 		try {
 			// Enqueue the write, then WAIT for Meilisearch to actually process the task.
 			// Retrying is safe/idempotent because Meilisearch upserts by the `id` primary key.
-			const enqueued = await this.searchService.addDocuments('emails', validDocuments, 'id');
+			const enqueued = await this.searchService.addDocuments(
+				'emails',
+				validDocuments.map(withoutVectors),
+				'id'
+			);
 			const task = await this.searchService.waitForTask(enqueued.taskUid);
 
 			if (task.status === 'succeeded') {
@@ -369,6 +380,7 @@ export class IndexingService {
 				.update(archivedEmails)
 				.set({ isIndexed: true })
 				.where(inArray(archivedEmails.id, chunk));
+			await SemanticService.invalidate(chunk);
 		}
 	}
 
@@ -407,7 +419,11 @@ export class IndexingService {
 
 		for (const doc of documents) {
 			try {
-				const enqueued = await this.searchService.addDocuments('emails', [doc], 'id');
+				const enqueued = await this.searchService.addDocuments(
+					'emails',
+					[withoutVectors(doc)],
+					'id'
+				);
 				const task = await this.searchService.waitForTask(enqueued.taskUid);
 				if (task.status === 'succeeded') {
 					await this.markIndexed([doc.id]);

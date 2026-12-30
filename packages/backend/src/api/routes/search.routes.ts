@@ -223,5 +223,11 @@ export const createSearchRouter = (
 	 */
 	router.get('/facets', requirePermission('search', 'archive'), searchController.facets);
 
+	router.get(
+		'/semantic',
+		requirePermission('search', 'archive'),
+		searchController.semanticStatus
+	);
+
 	return router;
 };

@@ -1,0 +1,25 @@
+# Search by meaning with a model running on this machine.
+#   docker compose -f docker-compose.yml -f docker-compose.semantic.yml up -d
+#   docker compose exec ollama ollama pull embeddinggemma
+services:
+    open-archiver:
+        environment:
+            SEMANTIC_SEARCH_URL: http://ollama:11434/v1
+        depends_on:
+            - ollama
+
+    ollama:
+        image: ollama/ollama:latest
+        container_name: ollama
+        restart: unless-stopped
+        environment:
+            # Keeps the model in memory, so a search does not wait for it to load.
+            OLLAMA_KEEP_ALIVE: 24h
+        volumes:
+            - ollama-models:/root/.ollama
+        networks:
+            - open-archiver-net
+
+volumes:
+    ollama-models:
+        driver: local

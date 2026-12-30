@@ -78,6 +78,15 @@ export interface SearchQuery {
 	page?: number;
 	limit?: number;
 	matchingStrategy?: MatchingStrategy;
+	/** Also match by meaning, when that is set up. */
+	semantic?: boolean;
+}
+
+export interface SemanticStatus {
+	enabled: boolean;
+	/** Emails processed, out of those to be processed. */
+	done: number;
+	total: number;
 }
 
 export interface SearchHit extends EmailDocument {
@@ -93,6 +102,8 @@ export interface SearchResult {
 	page: number;
 	limit: number;
 	totalPages: number;
+	/** Set when search by meaning was asked for. */
+	semantic?: 'used' | 'unavailable';
 	processingTimeMs: number;
 }
 

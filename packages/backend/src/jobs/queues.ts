@@ -31,3 +31,13 @@ export const complianceLifecycleQueue = new Queue('compliance-lifecycle', {
 	connection,
 	defaultJobOptions,
 });
+
+// Search by meaning. Separate, so slow model calls never hold up keyword indexing.
+export const semanticQueue = new Queue('semantic', {
+	connection,
+	defaultJobOptions: {
+		attempts: 1,
+		removeOnComplete: { count: 20 },
+		removeOnFail: { count: 50 },
+	},
+});

@@ -678,6 +678,10 @@
 			"generated_message": "Your API key is generated, please copy and save it in a secure place. This key will only be shown once."
 		},
 		"search_view": {
+			"meaning": "Search by meaning",
+			"meaning_hint": "Also find emails that say it in other words",
+			"meaning_unavailable": "Search by meaning is not responding, so these are keyword results.",
+			"meaning_progress": "Still preparing: {{done}} of {{total}} emails can be found by meaning. All of them can be found by keywords.",
 			"all_folders": "All folders",
 			"scope": "Search in folder",
 			"filters": "Filters",

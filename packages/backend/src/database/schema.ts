@@ -13,3 +13,4 @@ export * from './schema/sync-sessions';
 export * from './schema/journaling-sources';
 export * from './schema/sso-connections';
 export * from './schema/cleanup-rules';
+export * from './schema/semantic';

@@ -21,10 +21,11 @@ import type {
 	SearchTaskStatus,
 	SearchTaskType,
 } from '@open-archiver/types';
-import { buildEmailSearchFilter } from '../helpers/meiliFilter';
+import { buildEmailSearchFilter, inClause } from '../helpers/meiliFilter';
 import { FilterBuilder } from './FilterBuilder';
 import { resolveTextFilters } from './TextFilterService';
 import { AuditService } from './AuditService';
+import { SemanticService, EMBEDDER } from './SemanticService';
 import { IngestionService } from './IngestionService';
 import { logger } from '../config/logger';
 import { db } from '../database';
@@ -438,7 +439,25 @@ export class SearchService {
 			searchParams.filter = userFilter ?? accessFilter;
 		}
 
-		const searchResults = await index.search(query, searchParams);
+		let semantic: SearchResult['semantic'];
+		let vector: number[] | undefined;
+		if (dto.semantic && query.trim() && SemanticService.enabled) {
+			try {
+				vector = await SemanticService.embedQuery(query);
+				semantic = 'used';
+			} catch (error) {
+				// The model being down must not take search with it.
+				logger.warn(
+					{ error: error instanceof Error ? error.message : String(error) },
+					'Search by meaning unavailable; using keywords'
+				);
+				semantic = 'unavailable';
+			}
+		}
+
+		const searchResults = vector
+			? await this.hybridSearch(index, query, vector, searchParams)
+			: await index.search(query, searchParams);
 
 		await this.auditService.createAuditLog({
 			actorIdentifier: userId,
@@ -454,6 +473,7 @@ export class SearchService {
 				page,
 				limit,
 				matchingStrategy,
+				semantic,
 			},
 		});
 
@@ -466,6 +486,60 @@ export class SearchService {
 				(searchResults.estimatedTotalHits ?? searchResults.hits.length) / limit
 			),
 			processingTimeMs: searchResults.processingTimeMs,
+			semantic,
+		};
+	}
+
+	/**
+	 * Keyword and meaning together. Meilisearch ignores a date order in this mode, so for one the
+	 * best matches are collected first and put in date order here.
+	 */
+	private async hybridSearch(
+		index: Index<EmailDocument>,
+		query: string,
+		vector: number[],
+		params: SearchParams
+	) {
+		const { sort, ...rest } = params;
+		const hybrid: SearchParams = {
+			...rest,
+			vector,
+			hybrid: { embedder: EMBEDDER, semanticRatio: config.semantic.ratio },
+			rankingScoreThreshold: config.semantic.minScore,
+		};
+		if (!sort) {
+			return index.search(query, hybrid);
+		}
+
+		const best = await index.search(query, {
+			...hybrid,
+			offset: 0,
+			limit: 500,
+			attributesToRetrieve: ['id', 'timestamp'],
+			attributesToHighlight: [],
+			showMatchesPosition: false,
+		});
+		const direction = sort[0] === 'timestamp:asc' ? 1 : -1;
+		const offset = params.offset ?? 0;
+		const ids = best.hits
+			.sort((a, b) => direction * (a.timestamp - b.timestamp))
+			.slice(offset, offset + (params.limit ?? 10))
+			.map((hit) => hit.id);
+		const page = ids.length
+			? await index.search(query, {
+					...hybrid,
+					offset: 0,
+					limit: ids.length,
+					filter: params.filter
+						? `(${params.filter}) AND ${inClause('id', ids)}`
+						: inClause('id', ids),
+				})
+			: undefined;
+		const byId = new Map(page?.hits.map((hit) => [hit.id, hit]));
+		return {
+			...best,
+			hits: ids.flatMap((id) => byId.get(id) ?? []),
+			estimatedTotalHits: best.hits.length,
 		};
 	}
 

@@ -2,7 +2,7 @@ import type { PageServerLoad, RequestEvent } from './$types';
 import { api } from '$lib/server/api';
 import type { FolderCount } from '$lib/folders';
 import { parseSearchQuery } from '$lib/searchQuery';
-import type { SearchResult, SafeIngestionSource } from '@open-archiver/types';
+import type { SearchResult, SafeIngestionSource, SemanticStatus } from '@open-archiver/types';
 
 import type { MatchingStrategy } from '@open-archiver/types';
 
@@ -25,6 +25,7 @@ const FILTER_PARAMS = [
 	'folder',
 	'subject',
 	'exact',
+	'semantic',
 ] as const;
 
 /** The filters typed as text, which match part of a name unless marked exact. */
@@ -58,7 +59,8 @@ async function performSearch(
 		.filter(Boolean)
 		.join(' ')
 		.replace(/,/g, ' ');
-	const hasFilters = Object.keys(params).length > 0;
+	// Search by meaning is a way of searching, not something to search for.
+	const hasFilters = Object.keys(params).some((key) => key !== 'semantic');
 	const base = { keywords, page, matchingStrategy, filterParams, highlightText };
 
 	if (!typed.text && !hasFilters) {
@@ -109,6 +111,12 @@ async function loadIngestionSources(
 	}
 }
 
+/** Whether search by meaning is set up, and how far its processing has come. */
+async function loadSemanticStatus(event: RequestEvent): Promise<SemanticStatus | null> {
+	const response = await api('/search/semantic', event).catch(() => null);
+	return response?.ok ? await response.json() : null;
+}
+
 /** The folder tree of each source, for the left-hand pane. */
 async function loadFolders(event: RequestEvent, sources: { id: string; name: string }[]) {
 	return Promise.all(
@@ -135,12 +143,13 @@ export const load: PageServerLoad = async (event) => {
 		if (value) filterParams[param] = value;
 	}
 
-	const [result, ingestionSources] = await Promise.all([
+	const [result, ingestionSources, semanticStatus] = await Promise.all([
 		performSearch(keywords, page, matchingStrategy, filterParams, event),
 		loadIngestionSources(event),
+		loadSemanticStatus(event),
 	]);
 
 	const sourceFolders = await loadFolders(event, ingestionSources ?? []);
 
-	return { ...result, ingestionSources, sourceFolders };
+	return { ...result, ingestionSources, sourceFolders, semanticStatus };
 };

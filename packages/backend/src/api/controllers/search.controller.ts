@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { SearchService } from '../../services/SearchService';
+import { SemanticService } from '../../services/SemanticService';
 import { MatchingStrategies } from 'meilisearch';
 import {
 	TEXT_FILTER_FIELDS,
@@ -180,12 +181,23 @@ export class SearchController {
 					page: Math.max(1, Number.parseInt(page as string, 10) || 1),
 					limit: Math.min(100, Math.max(1, Number.parseInt(limit as string, 10) || 10)),
 					matchingStrategy: matchingStrategy as MatchingStrategies,
+					semantic: req.query.semantic === 'true',
 				},
 				userId,
 				req.ip || 'unknown'
 			);
 
 			res.status(200).json(results);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : req.t('errors.unknown');
+			res.status(500).json({ message });
+		}
+	};
+
+	/** Whether search by meaning is on, and how much of the archive it covers. */
+	public semanticStatus = async (req: Request, res: Response): Promise<void> => {
+		try {
+			res.status(200).json(await SemanticService.status());
 		} catch (error) {
 			const message = error instanceof Error ? error.message : req.t('errors.unknown');
 			res.status(500).json({ message });

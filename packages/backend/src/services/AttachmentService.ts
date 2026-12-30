@@ -30,6 +30,7 @@ import { listConditions } from './ArchivedEmailService';
 import { StorageService } from './StorageService';
 import { AuditService } from './AuditService';
 import { SearchService } from './SearchService';
+import { SemanticService } from './SemanticService';
 import { inClause } from '../helpers/meiliFilter';
 
 /** Images under this size are mostly signature logos and tracking pixels. */
@@ -63,7 +64,11 @@ export interface AttachmentQuery extends EmailListFilters {
  * The emails the caller may see, narrowed by the filters, as a named subquery. The permission
  * filter names its columns unqualified, so it has to be applied before attachments are joined.
  */
-async function visibleEmails(userId: string, sourceId: string | undefined, filters: EmailListFilters) {
+async function visibleEmails(
+	userId: string,
+	sourceId: string | undefined,
+	filters: EmailListFilters
+) {
 	const { drizzleFilter } = await FilterBuilder.create(userId, 'archive', 'read');
 	const scope = sourceId
 		? IngestionService.groupScopeFilter(await IngestionService.findGroupSourceIds(sourceId))
@@ -153,7 +158,9 @@ export class AttachmentService {
 		}[sort];
 
 		const [[totals], rows] = await Promise.all([
-			rowsOf(sql`select count(*) as total, coalesce(sum(size), 0) as bytes from (${filtered}) as f`),
+			rowsOf(
+				sql`select count(*) as total, coalesce(sum(size), 0) as bytes from (${filtered}) as f`
+			),
 			rowsOf(sql`${filtered} order by ${order}, id
 				limit ${this.PAGE_SIZE} offset ${(page - 1) * this.PAGE_SIZE}`),
 		]);
@@ -175,32 +182,38 @@ export class AttachmentService {
 		const files = sql`with files as (${filesOf(visible)})`;
 		const sum = sql`count(*) as count, coalesce(sum(size), 0) as bytes`;
 
-		const [totals, emails, repeated, types, sizes, years, senders, largest] = await Promise.all([
-			rowsOf(sql`${files} select ${sum}, coalesce(sum(size * emails), 0) as unshared from files`),
-			rowsOf(sql`select count(distinct v.id) as total, count(distinct ea.email_id) as with_files
+		const [totals, emails, repeated, types, sizes, years, senders, largest] = await Promise.all(
+			[
+				rowsOf(
+					sql`${files} select ${sum}, coalesce(sum(size * emails), 0) as unshared from files`
+				),
+				rowsOf(sql`select count(distinct v.id) as total, count(distinct ea.email_id) as with_files
 				from (${visible}) as v left join email_attachments ea on ea.email_id = v.id`),
-			rowsOf(sql`${files} select count(*) as count, coalesce(sum((copies - 1) * size), 0) as bytes
+				rowsOf(sql`${files} select count(*) as count, coalesce(sum((copies - 1) * size), 0) as bytes
 				from (select count(*) as copies, max(size) as size from files group by hash having count(*) > 1) as r`),
-			rowsOf(sql`${files} select type as key, ${sum} from files group by type order by bytes desc`),
-			rowsOf(sql`${files} select case
+				rowsOf(
+					sql`${files} select type as key, ${sum} from files group by type order by bytes desc`
+				),
+				rowsOf(sql`${files} select case
 					when size < 102400 then '0'
 					when size < 1048576 then '1'
 					when size < 5242880 then '2'
 					when size < 10485760 then '3'
 					else '4' end as key, ${sum}
 				from files group by 1 order by 1`),
-			rowsOf(sql`${files} select to_char(sent_at at time zone 'UTC', 'YYYY') as key, ${sum}
+				rowsOf(sql`${files} select to_char(sent_at at time zone 'UTC', 'YYYY') as key, ${sum}
 				from files group by 1 order by 1`),
-			// A file counts once for each sender who sent it.
-			rowsOf(sql`select sender, max(sender_name) as name, count(*) as count, sum(size) as bytes
+				// A file counts once for each sender who sent it.
+				rowsOf(sql`select sender, max(sender_name) as name, count(*) as count, sum(size) as bytes
 				from (select v.sender, max(v.sender_name) as sender_name, a.id, a.size_bytes as size
 					from attachments a
 					join email_attachments ea on ea.attachment_id = a.id
 					join (${visible}) as v on v.id = ea.email_id
 					group by v.sender, a.id) as s
 				group by sender order by bytes desc limit 15`),
-			rowsOf(sql`${files} select * from files order by size desc, id limit 10`),
-		]);
+				rowsOf(sql`${files} select * from files order by size desc, id limit 10`),
+			]
+		);
 
 		return {
 			emails: Number(emails[0].total),
@@ -320,6 +333,8 @@ export class AttachmentService {
 								: a
 						),
 						hasAttachments: kept.length > 0,
+						// The vectors still describe the removed text.
+						_vectors: { default: null },
 					});
 				}
 				if (updates.length) {
@@ -330,6 +345,7 @@ export class AttachmentService {
 				logger.error({ error }, 'Could not edit the search documents; re-indexing instead');
 				ids.forEach((id) => rebuild.add(id));
 			}
+			await SemanticService.forget(ids);
 			if (rebuild.size) {
 				await db
 					.update(archivedEmails)
@@ -396,7 +412,9 @@ export class AttachmentService {
 					})
 				);
 			}
-			await tx.delete(emailAttachments).where(inArray(emailAttachments.attachmentId, fileIds));
+			await tx
+				.delete(emailAttachments)
+				.where(inArray(emailAttachments.attachmentId, fileIds));
 			await tx.delete(attachments).where(inArray(attachments.id, fileIds));
 			for (const emailId of emailIds) {
 				await tx.execute(sql`update archived_emails set
@@ -415,7 +433,9 @@ export class AttachmentService {
 			if (!shared) {
 				await storage
 					.delete(storagePath)
-					.catch((error) => logger.error({ error, id }, 'Failed to delete attachment file'));
+					.catch((error) =>
+						logger.error({ error, id }, 'Failed to delete attachment file')
+					);
 			}
 		}
 		await this.removeFromIndex(

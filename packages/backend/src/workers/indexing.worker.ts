@@ -9,6 +9,9 @@ import verifyIndexProcessor from '../jobs/processors/verify-index.processor';
 import { logger } from '../config/logger';
 import { config } from '../config';
 import { superviseWorker } from './supervision';
+import semanticBacklogProcessor from '../jobs/processors/semantic-backlog.processor';
+import { semanticQueue } from '../jobs/queues';
+import { SemanticService } from '../services/SemanticService';
 
 const processor = async (job: any) => {
 	switch (job.name) {
@@ -59,6 +62,21 @@ const worker = new Worker('indexing', processor, {
 superviseWorker(worker);
 
 logger.info('Indexing worker started');
+
+if (SemanticService.enabled) {
+	const semanticWorker = new Worker('semantic', semanticBacklogProcessor, {
+		connection,
+		concurrency: 1,
+		lockDuration: 10 * 60 * 1000,
+	});
+	superviseWorker(semanticWorker);
+	semanticWorker.on('failed', (_job, error) => {
+		logger.warn({ error: error.message }, 'Search by meaning processing stopped; will retry');
+	});
+	semanticQueue
+		.upsertJobScheduler('semantic-backlog', { every: 60_000 }, { name: 'semantic-backlog' })
+		.catch((error) => logger.error({ error }, 'Could not schedule semantic processing'));
+}
 
 // Last-resort telemetry net for rejections/throws that ESCAPE a job's promise chain — e.g.
 // pdf2json emitting an async "Bits per component missing in image" on a later tick, which no

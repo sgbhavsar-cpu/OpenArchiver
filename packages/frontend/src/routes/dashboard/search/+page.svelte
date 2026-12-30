@@ -15,6 +15,7 @@
 	import X from 'lucide-svelte/icons/x';
 	import Search from 'lucide-svelte/icons/search';
 	import SearchX from 'lucide-svelte/icons/search-x';
+	import Sparkles from 'lucide-svelte/icons/sparkles';
 	import AdvancedSearchPanel from '$lib/components/search/AdvancedSearchPanel.svelte';
 	import EmptyStateIcon from '$lib/components/custom/EmptyStateIcon.svelte';
 	import FolderTree from '$lib/components/custom/FolderTree.svelte';
@@ -62,6 +63,7 @@
 	let sort = $state(initial.sort ?? 'relevance');
 	let folder = $state(initial.folder ?? '');
 
+	let semantic = $state(initial.semantic === 'true');
 	let showFilters = $state(false);
 	let highlight = $state(true);
 	let openEmailId = $state<string | null>(null);
@@ -108,6 +110,7 @@
 		}
 		if (folder && selectedSources.length === 1) params.set('folder', folder);
 		if (sort !== 'relevance') params.set('sort', sort);
+		if (semantic) params.set('semantic', 'true');
 		return params;
 	}
 
@@ -187,7 +190,7 @@
 </svelte:head>
 
 <!-- Wider than the layout's container, so three panes fit. -->
-<div class="lg:ml-[calc(50%-48vw)] lg:-mt-6 lg:w-[96vw]">
+<div class="lg:-mt-6 lg:ml-[calc(50%-48vw)] lg:w-[96vw]">
 	<form onsubmit={handleSearch} class="space-y-2">
 		<div class="flex flex-wrap items-center gap-2">
 			<select
@@ -238,6 +241,21 @@
 				<Paperclip class="h-4 w-4" />
 				{$t('app.search_view.has_attachments')}
 			</button>
+			{#if data.semanticStatus?.enabled}
+				<button
+					type="button"
+					class="{chip} {semantic ? 'bg-accent font-semibold' : ''}"
+					aria-pressed={semantic}
+					title={$t('app.search_view.meaning_hint')}
+					onclick={() => {
+						semantic = !semantic;
+						if (keywords) runSearch();
+					}}
+				>
+					<Sparkles class="h-4 w-4" />
+					{$t('app.search_view.meaning')}
+				</button>
+			{/if}
 			<button
 				type="button"
 				class="{chip} {highlight ? 'bg-accent font-semibold' : ''}"
@@ -262,6 +280,20 @@
 				{$t('app.search_view.close')}
 			</button>
 		</div>
+		{#if semantic && data.semanticStatus?.enabled}
+			{#if searchResult?.semantic === 'unavailable'}
+				<p class="text-destructive text-sm" role="status">
+					{$t('app.search_view.meaning_unavailable')}
+				</p>
+			{:else if data.semanticStatus.done < data.semanticStatus.total}
+				<p class="text-muted-foreground text-sm" role="status">
+					{$t('app.search_view.meaning_progress', {
+						done: data.semanticStatus.done,
+						total: data.semanticStatus.total,
+					} as never)}
+				</p>
+			{/if}
+		{/if}
 	</form>
 
 	{#if error}
@@ -285,7 +317,9 @@
 				</p>
 				<FolderTree
 					nodes={source.tree}
-					selected={scopeSource === source.id ? (data.filterParams?.folder ?? null) : null}
+					selected={scopeSource === source.id
+						? (data.filterParams?.folder ?? null)
+						: null}
 					onSelect={(path) => setScope(source.id, path)}
 				/>
 			{/each}
@@ -331,7 +365,9 @@
 									folder={hit.path?.split('/').pop() ?? ''}
 									attachments={(hit.attachments ?? []).map((a) =>
 										a.removed
-											? $t('app.attachments.removed_name', { name: a.filename } as never)
+											? $t('app.attachments.removed_name', {
+													name: a.filename,
+												} as never)
 											: a.filename
 									)}
 									hasAttachments={hit.hasAttachments}
@@ -340,9 +376,11 @@
 							</a>
 							<button
 								type="button"
-								class="bg-background text-muted-foreground hover:text-destructive absolute right-2 top-1 cursor-pointer rounded-md border p-1 opacity-0 shadow-sm focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+								class="bg-background text-muted-foreground hover:text-destructive absolute top-1 right-2 cursor-pointer rounded-md border p-1 opacity-0 shadow-sm group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
 								title={$t('app.archived_emails_page.delete_one')}
-								aria-label="{$t('app.archived_emails_page.delete_one')}: {hit.subject}"
+								aria-label="{$t(
+									'app.archived_emails_page.delete_one'
+								)}: {hit.subject}"
 								onclick={() => deleteDialog?.ask(hit.id, hit.subject)}
 							>
 								<Trash class="h-4 w-4" />
@@ -400,7 +438,7 @@
 
 <Dialog.Root bind:open={showFilters}>
 	<Dialog.Content
-		class="data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 left-auto right-0 top-0 flex h-dvh w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-y-0 border-r-0 p-0 sm:max-w-md"
+		class="data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 top-0 right-0 left-auto flex h-dvh w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-y-0 border-r-0 p-0 sm:max-w-md"
 	>
 		<form onsubmit={applyFilters} class="flex min-h-0 flex-1 flex-col">
 			<div class="border-b px-4 py-4">
@@ -409,7 +447,10 @@
 			<div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
 				<label class="flex items-center justify-between gap-2 text-sm font-medium">
 					{$t('app.search.search_options')}
-					<select class="bg-background rounded-md border px-2 py-1" bind:value={matchingStrategy}>
+					<select
+						class="bg-background rounded-md border px-2 py-1"
+						bind:value={matchingStrategy}
+					>
 						<option value="last">{$t('app.search.strategy_fuzzy')}</option>
 						<option value="all">{$t('app.search.strategy_verbatim')}</option>
 						<option value="frequency">{$t('app.search.strategy_frequency')}</option>
