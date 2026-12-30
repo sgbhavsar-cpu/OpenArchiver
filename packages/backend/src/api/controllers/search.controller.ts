@@ -182,6 +182,7 @@ export class SearchController {
 					limit: Math.min(100, Math.max(1, Number.parseInt(limit as string, 10) || 10)),
 					matchingStrategy: matchingStrategy as MatchingStrategies,
 					semantic: req.query.semantic === 'true',
+					brief: req.query.brief === 'true',
 				},
 				userId,
 				req.ip || 'unknown'

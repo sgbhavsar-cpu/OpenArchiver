@@ -80,6 +80,8 @@ export interface SearchQuery {
 	matchingStrategy?: MatchingStrategy;
 	/** Also match by meaning, when that is set up. */
 	semantic?: boolean;
+	/** Short previews only, for clients on slow links. */
+	brief?: boolean;
 }
 
 export interface SemanticStatus {

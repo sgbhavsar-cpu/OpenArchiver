@@ -20,9 +20,11 @@ import type {
 	SearchTasksResult,
 	SearchTaskStatus,
 	SearchTaskType,
+	SearchHit,
 } from '@open-archiver/types';
 import { buildEmailSearchFilter, inClause } from '../helpers/meiliFilter';
 import { FilterBuilder } from './FilterBuilder';
+import { briefHit } from '../helpers/briefHit';
 import { resolveTextFilters } from './TextFilterService';
 import { AuditService } from './AuditService';
 import { SemanticService, EMBEDDER } from './SemanticService';
@@ -478,7 +480,9 @@ export class SearchService {
 		});
 
 		return {
-			hits: searchResults.hits,
+			hits: dto.brief
+				? searchResults.hits.map((hit) => briefHit(hit as SearchHit, query))
+				: searchResults.hits,
 			total: searchResults.estimatedTotalHits ?? searchResults.hits.length,
 			page,
 			limit,
