@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An archive box with an envelope flap. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M29,34h50v11h-50z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M32,48h44v27h-44z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#0F6CBD" android:strokeWidth="3.5"
+        android:pathData="M34,50L54,64L74,50"/>
+</vector>
