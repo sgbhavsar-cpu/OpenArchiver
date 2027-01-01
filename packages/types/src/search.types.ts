@@ -82,6 +82,18 @@ export interface SearchQuery {
 	semantic?: boolean;
 	/** Short previews only, for clients on slow links. */
 	brief?: boolean;
+	/** Read sender, recipient, dates and file type out of the query itself. */
+	smart?: boolean;
+	/** Kinds not to read out of the query, because the user removed them. */
+	ignore?: SearchPartKind[];
+}
+
+export type SearchPartKind = 'from' | 'to' | 'date' | 'type' | 'attachment';
+
+/** One thing read out of a sentence. `value` is what was typed, or the file type's name. */
+export interface UnderstoodPart {
+	kind: SearchPartKind;
+	value: string;
 }
 
 export interface SemanticStatus {
@@ -106,6 +118,10 @@ export interface SearchResult {
 	totalPages: number;
 	/** Set when search by meaning was asked for. */
 	semantic?: 'used' | 'unavailable';
+	/** For a smart search: what was read out of the query. */
+	understood?: UnderstoodPart[];
+	/** For a smart search: the words searched for, to highlight. */
+	terms?: string;
 	processingTimeMs: number;
 }
 

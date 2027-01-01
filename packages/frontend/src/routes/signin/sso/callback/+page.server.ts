@@ -1,3 +1,4 @@
+import { base } from '$app/paths';
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { api } from '$lib/server/api';
@@ -27,11 +28,11 @@ export const load: PageServerLoad = async (event) => {
 	// withholding the code, so check for it before anything else.
 	const idpError = url.searchParams.get('error');
 	if (idpError) {
-		redirect(302, `/signin?ssoError=${encodeURIComponent(idpError)}`);
+		redirect(302, `${base}/signin?ssoError=${encodeURIComponent(idpError)}`);
 	}
 
 	if (!code || !state) {
-		redirect(302, '/signin?ssoError=missing_parameters');
+		redirect(302, `${base}/signin?ssoError=missing_parameters`);
 	}
 
 	let login: LoginResponse;
@@ -46,7 +47,7 @@ export const load: PageServerLoad = async (event) => {
 		});
 
 		if (!response.ok) {
-			redirect(302, '/signin?ssoError=exchange_failed');
+			redirect(302, `${base}/signin?ssoError=exchange_failed`);
 		}
 
 		login = await response.json();
@@ -56,11 +57,11 @@ export const load: PageServerLoad = async (event) => {
 			throw error;
 		}
 		console.error('SSO exchange request failed:', error);
-		redirect(302, '/signin?ssoError=exchange_failed');
+		redirect(302, `${base}/signin?ssoError=exchange_failed`);
 	}
 
 	event.cookies.set(accessTokenCookieName(url.port), login.accessToken, {
-		path: '/',
+		path: base || '/',
 		// The token is read from JavaScript on the client, so it cannot be httpOnly
 		// here without breaking every client-side API call.
 		httpOnly: false,
@@ -75,5 +76,5 @@ export const load: PageServerLoad = async (event) => {
 
 	// A fixed destination. Without a `returnTo` parameter there is nothing for an
 	// attacker to point somewhere else.
-	redirect(302, '/dashboard');
+	redirect(302, `${base}/dashboard`);
 };

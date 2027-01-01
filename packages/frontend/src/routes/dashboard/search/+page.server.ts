@@ -25,7 +25,7 @@ const FILTER_PARAMS = [
 	'folder',
 	'subject',
 	'exact',
-	'semantic',
+	'ignore',
 ] as const;
 
 /** The filters typed as text, which match part of a name unless marked exact. */
@@ -55,13 +55,17 @@ async function performSearch(
 	if (word.length) params.word = word.join(',');
 	if (partial.length) params.partial = partial.join(',');
 
-	const highlightText = [typed.text, params.subject, params.from, params.to]
-		.filter(Boolean)
-		.join(' ')
-		.replace(/,/g, ' ');
-	// Search by meaning is a way of searching, not something to search for.
-	const hasFilters = Object.keys(params).some((key) => key !== 'semantic');
-	const base = { keywords, page, matchingStrategy, filterParams, highlightText };
+	const highlightWith = (text: string | undefined) =>
+		[text, params.subject, params.from, params.to].filter(Boolean).join(' ').replace(/,/g, ' ');
+	// A removed tag changes how the words are read; it is not something to search for.
+	const hasFilters = Object.keys(params).some((key) => key !== 'ignore');
+	const base = {
+		keywords,
+		page,
+		matchingStrategy,
+		filterParams,
+		highlightText: highlightWith(typed.text),
+	};
 
 	if (!typed.text && !hasFilters) {
 		return { searchResult: null, ...base, page: 1 };
@@ -69,7 +73,10 @@ async function performSearch(
 
 	try {
 		const query = new URLSearchParams();
-		if (typed.text) query.set('keywords', typed.text);
+		if (typed.text) {
+			query.set('keywords', typed.text);
+			query.set('smart', 'true');
+		}
 		query.set('page', String(page));
 		query.set('limit', '20');
 		query.set('matchingStrategy', matchingStrategy);
@@ -87,7 +94,12 @@ async function performSearch(
 		}
 
 		const searchResult = (await response.json()) as SearchResult;
-		return { searchResult, ...base };
+		// Mark what was really searched for, without filler words and what became tags.
+		return {
+			searchResult,
+			...base,
+			highlightText: highlightWith(searchResult.terms ?? typed.text),
+		};
 	} catch (error) {
 		return {
 			searchResult: null,

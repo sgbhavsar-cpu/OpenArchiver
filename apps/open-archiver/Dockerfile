@@ -30,6 +30,8 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 COPY . .
 
 # Build the OSS packages.
+ARG BASE_PATH=""
+ENV BASE_PATH=$BASE_PATH
 RUN pnpm build:oss
 
 # 2. Production dependencies. 

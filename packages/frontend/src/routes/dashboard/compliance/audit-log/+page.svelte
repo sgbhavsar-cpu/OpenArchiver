@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import * as Table from '$lib/components/ui/table';
 	import { Button } from '$lib/components/ui/button';
@@ -191,7 +192,7 @@
 				<Pagination.Content>
 					<Pagination.Item>
 						<a
-							href={`/dashboard/compliance/audit-log?page=${
+							href={`${base}/dashboard/compliance/audit-log?page=${
 								currentPage - 1
 							}&limit=${meta.limit}`}
 						>
@@ -209,7 +210,7 @@
 						{:else}
 							<Pagination.Item>
 								<a
-									href={`/dashboard/compliance/audit-log?page=${page.value}&limit=${meta.limit}`}
+									href={`${base}/dashboard/compliance/audit-log?page=${page.value}&limit=${meta.limit}`}
 								>
 									<Pagination.Link {page} isActive={currentPage === page.value}>
 										{page.value}
@@ -220,7 +221,7 @@
 					{/each}
 					<Pagination.Item>
 						<a
-							href={`/dashboard/compliance/audit-log?page=${
+							href={`${base}/dashboard/compliance/audit-log?page=${
 								currentPage + 1
 							}&limit=${meta.limit}`}
 						>

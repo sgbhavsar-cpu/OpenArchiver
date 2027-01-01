@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import * as NavigationMenu from '$lib/components/ui/navigation-menu/index.js';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
 	import Button from '$lib/components/ui/button/button.svelte';
@@ -8,6 +9,7 @@
 	import { page } from '$app/state';
 	import ThemeSwitcher from '$lib/components/custom/ThemeSwitcher.svelte';
 	import { t } from '$lib/translations';
+	import DeletionJobs from '$lib/components/custom/DeletionJobs.svelte';
 	import Badge from '$lib/components/ui/badge/badge.svelte';
 	import { format } from 'date-fns';
 	let { data, children } = $props();
@@ -28,40 +30,40 @@
 	 * EnterpriseFeatureNotice.
 	 */
 	const navItems: NavItem[] = [
-		{ href: '/dashboard', label: $t('app.layout.dashboard') },
+		{ href: `${base}/dashboard`, label: $t('app.layout.dashboard') },
 		{
 			label: $t('app.archive.title'),
 			subMenu: [
-				{ href: '/dashboard/ingestions', label: $t('app.layout.ingestions') },
+				{ href: `${base}/dashboard/ingestions`, label: $t('app.layout.ingestions') },
 				{
-					href: '/dashboard/archived-emails',
+					href: `${base}/dashboard/archived-emails`,
 					label: $t('app.layout.archived_emails'),
 				},
-				{ href: '/dashboard/analysis', label: $t('app.analysis.title') },
-				{ href: '/dashboard/attachments', label: $t('app.attachments.title') },
-				{ href: '/dashboard/cleanup', label: $t('app.cleanup.title') },
+				{ href: `${base}/dashboard/analysis`, label: $t('app.analysis.title') },
+				{ href: `${base}/dashboard/attachments`, label: $t('app.attachments.title') },
+				{ href: `${base}/dashboard/cleanup`, label: $t('app.cleanup.title') },
 				{
-					href: '/dashboard/ingestions/journaling',
+					href: `${base}/dashboard/ingestions/journaling`,
 					label: $t('app.journaling.title'),
 				},
 			],
 		},
 
-		{ href: '/dashboard/search', label: $t('app.layout.search') },
+		{ href: `${base}/dashboard/search`, label: $t('app.layout.search') },
 		{
 			label: $t('app.layout.compliance'),
 			subMenu: [
-				{ href: '/dashboard/compliance/audit-log', label: $t('app.audit_log.title') },
+				{ href: `${base}/dashboard/compliance/audit-log`, label: $t('app.audit_log.title') },
 				{
-					href: '/dashboard/compliance/retention-policies',
+					href: `${base}/dashboard/compliance/retention-policies`,
 					label: $t('app.retention_policies.title'),
 				},
 				{
-					href: '/dashboard/compliance/retention-labels',
+					href: `${base}/dashboard/compliance/retention-labels`,
 					label: $t('app.retention_labels.title'),
 				},
 				{
-					href: '/dashboard/compliance/legal-holds',
+					href: `${base}/dashboard/compliance/legal-holds`,
 					label: $t('app.legal_holds.title'),
 				},
 			],
@@ -70,40 +72,40 @@
 			label: $t('app.layout.admin'),
 			subMenu: [
 				{
-					href: '/dashboard/admin/jobs',
+					href: `${base}/dashboard/admin/jobs`,
 					label: $t('app.jobs.jobs'),
 				},
 				{
-					href: '/dashboard/admin/index',
+					href: `${base}/dashboard/admin/index`,
 					label: $t('app.layout.index_admin'),
 				},
 				{
-					href: '/dashboard/settings/users',
+					href: `${base}/dashboard/settings/users`,
 					label: $t('app.layout.users'),
 				},
 				{
-					href: '/dashboard/settings/roles',
+					href: `${base}/dashboard/settings/roles`,
 					label: $t('app.layout.roles'),
 				},
-				{ href: '/dashboard/admin/security', label: $t('app.layout.security_policy') },
-				{ href: '/dashboard/admin/sso', label: $t('app.layout.sso') },
-				{ href: '/dashboard/admin/seats', label: $t('app.layout.seats') },
-				{ href: '/dashboard/admin/license', label: $t('app.layout.license_status') },
+				{ href: `${base}/dashboard/admin/security`, label: $t('app.layout.security_policy') },
+				{ href: `${base}/dashboard/admin/sso`, label: $t('app.layout.sso') },
+				{ href: `${base}/dashboard/admin/seats`, label: $t('app.layout.seats') },
+				{ href: `${base}/dashboard/admin/license`, label: $t('app.layout.license_status') },
 			],
 		},
 		{
 			label: $t('app.layout.settings'),
 			subMenu: [
 				{
-					href: '/dashboard/settings/system',
+					href: `${base}/dashboard/settings/system`,
 					label: $t('app.layout.system'),
 				},
 				{
-					href: '/dashboard/settings/api-keys',
+					href: `${base}/dashboard/settings/api-keys`,
 					label: $t('app.layout.api_keys'),
 				},
 				{
-					href: '/dashboard/settings/account',
+					href: `${base}/dashboard/settings/account`,
 					label: $t('app.layout.account'),
 				},
 			],
@@ -112,14 +114,14 @@
 
 	function handleLogout() {
 		authStore.logout();
-		goto('/signin');
+		goto(`${base}/signin`);
 	}
 </script>
 
 <header class="bg-background sticky top-0 z-40 border-b px-4 md:px-0">
 	<div class="container mx-auto flex h-16 flex-row items-center justify-between">
-		<a href="/dashboard" class="flex flex-row items-center gap-2 font-bold">
-			<img src="/logos/logo-sq.svg" alt="OpenArchiver Logo" class="h-8 w-8" />
+		<a href="{base}/dashboard" class="flex flex-row items-center gap-2 font-bold">
+			<img src="{base}/logos/logo-sq.svg" alt="OpenArchiver Logo" class="h-8 w-8" />
 			<span class="hidden sm:inline-block">Open Archiver</span>
 			{#if data.enterpriseMode}
 				<Badge class="px-1 py-0.5 text-[8px] font-bold">Enterprise</Badge>
@@ -238,7 +240,7 @@
 					{/if}
 				</span>
 				<a
-					href="/dashboard/settings/account"
+					href="{base}/dashboard/settings/account"
 					class="ml-auto shrink-0 font-medium underline"
 				>
 					{$t('app.security.setup_2fa')} →
@@ -246,5 +248,6 @@
 			</div>
 		</div>
 	{/if}
+	<DeletionJobs />
 	{@render children()}
 </main>

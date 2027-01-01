@@ -17,9 +17,3 @@ export interface CleanupPreview {
 	/** The most frequent senders no rule matches yet. */
 	topSenders: { sender: string; count: number }[];
 }
-
-export interface CleanupBatchResult {
-	deleted: number;
-	failed: string[];
-	remaining: number;
-}

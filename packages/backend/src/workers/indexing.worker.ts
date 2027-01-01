@@ -9,6 +9,7 @@ import verifyIndexProcessor from '../jobs/processors/verify-index.processor';
 import { logger } from '../config/logger';
 import { config } from '../config';
 import { superviseWorker } from './supervision';
+import { DeletionJobService } from '../services/DeletionJobService';
 import semanticBacklogProcessor from '../jobs/processors/semantic-backlog.processor';
 import { semanticQueue } from '../jobs/queues';
 import { SemanticService } from '../services/SemanticService';
@@ -62,6 +63,20 @@ const worker = new Worker('indexing', processor, {
 superviseWorker(worker);
 
 logger.info('Indexing worker started');
+
+// Deletions asked for by users. One at a time, as they share attachments and files.
+const deletionWorker = new Worker('deletion', (job) => DeletionJobService.run(job.data.id), {
+	connection,
+	concurrency: 1,
+	// Short, so that a job cut off by a restart is picked up again within a minute or two. It is
+	// safe to run a job again, however many times it has been interrupted.
+	lockDuration: 60 * 1000,
+	maxStalledCount: 100,
+});
+superviseWorker(deletionWorker);
+DeletionJobService.resume().catch((error) =>
+	logger.error({ error }, 'Could not resume unfinished deletions')
+);
 
 if (SemanticService.enabled) {
 	const semanticWorker = new Worker('semantic', semanticBacklogProcessor, {

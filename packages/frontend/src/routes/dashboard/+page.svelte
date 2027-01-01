@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import { formatBytes } from '$lib/utils';
@@ -35,7 +36,7 @@
 				header={$t('app.dashboard_page.no_ingestion_header')}
 				text={$t('app.dashboard_page.no_ingestion_text')}
 				click={() => {
-					goto('/dashboard/ingestions');
+					goto(`${base}/dashboard/ingestions`);
 				}}
 			></EmptyState>
 		</div>

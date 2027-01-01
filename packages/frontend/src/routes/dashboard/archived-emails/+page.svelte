@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import { Button } from '$lib/components/ui/button';
 	import * as Select from '$lib/components/ui/select';
@@ -18,7 +19,7 @@
 	import { buildFolderTree } from '$lib/folders';
 	import MailListItem from '$lib/components/custom/MailListItem.svelte';
 	import { dateGroup, groupEmails, type MailGroup } from '$lib/mailGroups';
-	import { deleteEmails } from '$lib/deleteEmails';
+	import { startDeletionJob } from '$lib/deletionJobs.svelte';
 	import { tick } from 'svelte';
 	import DeleteEmail from '$lib/components/custom/DeleteEmail.svelte';
 	import Trash from 'lucide-svelte/icons/trash-2';
@@ -101,7 +102,7 @@
 			arrange,
 			...filters,
 		});
-		return `/dashboard/archived-emails?${params}`;
+		return `${base}/dashboard/archived-emails?${params}`;
 	};
 
 	const handleFolderChange = (folder: string | null) => {
@@ -139,7 +140,7 @@
 
 	const handleSourceChange = (value: string | undefined) => {
 		if (value) {
-			goto(`/dashboard/archived-emails?ingestionSourceId=${value}`);
+			goto(`${base}/dashboard/archived-emails?ingestionSourceId=${value}`);
 		}
 	};
 
@@ -280,10 +281,6 @@
 		select(ids, on);
 	};
 
-	let deletedCount = $state(0);
-	let deleteTotal = $state(0);
-	let stopRequested = false;
-
 	let deleteDialog = $state<DeleteEmail>();
 	const afterDelete = async (id: string) => {
 		selectedIds = selectedIds.filter((other) => other !== id);
@@ -294,35 +291,22 @@
 
 	const confirmBulkDelete = async () => {
 		const ids = [...selectedIds];
-		let result = { done: new Set<string>(), failed: 0, message: '' };
 		isBulkDeleting = true;
-		stopRequested = false;
-		deletedCount = 0;
-		deleteTotal = ids.length;
 		try {
-			result = await deleteEmails(
-				ids,
-				(deleted) => (deletedCount = deleted),
-				() => stopRequested
-			);
-		} finally {
-			const { done, failed, message } = result;
-			selectedIds = selectedIds.filter((id) => !done.has(id));
+			await startDeletionJob(ids, $t('app.deletion_jobs.selected_emails'));
+			selectedIds = [];
 			selection = null;
-			if (openEmailId && done.has(openEmailId)) openEmailId = null;
-			isBulkDeleting = false;
 			isBulkDeleteDialogOpen = false;
-			if (failed) {
-				setAlert({
-					type: 'error',
-					title: $t('app.archived_emails_page.delete_error_title'),
-					message: `${failed}: ${message}`,
-					duration: 5000,
-					show: true,
-				});
-			}
-			await goto(listUrl(selectedFolder), { invalidateAll: true });
+		} catch (e) {
+			setAlert({
+				type: 'error',
+				title: $t('app.archived_emails_page.delete_error_title'),
+				message: e instanceof Error ? e.message : String(e),
+				duration: 5000,
+				show: true,
+			});
 		}
+		isBulkDeleting = false;
 	};
 </script>
 
@@ -571,7 +555,7 @@
 					/>
 					<a
 						class="block min-w-0 flex-1"
-						href={`/dashboard/archived-emails/${email.id}`}
+						href={`${base}/dashboard/archived-emails/${email.id}`}
 						aria-current={openEmailId === email.id}
 						onclick={(event) => openInPane(event, email.id)}
 					>
@@ -666,12 +650,7 @@
 </div>
 
 <!-- Bulk delete confirmation -->
-<Dialog.Root
-	bind:open={isBulkDeleteDialogOpen}
-	onOpenChange={(open) => {
-		if (!open && isBulkDeleting) stopRequested = true;
-	}}
->
+<Dialog.Root bind:open={isBulkDeleteDialogOpen}>
 	<Dialog.Content class="sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>
@@ -690,17 +669,11 @@
 				onclick={confirmBulkDelete}
 				disabled={isBulkDeleting}
 			>
-				{#if isBulkDeleting}
-					{$t('app.archived_emails_page.deleting')} {deletedCount} / {deleteTotal}
-				{:else}
-					{$t('app.archived_emails_page.confirm')}
-				{/if}
+				{$t('app.archived_emails_page.confirm')}
 			</Button>
 			<Dialog.Close>
 				<Button type="button" variant="secondary">
-					{isBulkDeleting
-						? $t('app.archived_emails_page.stop')
-						: $t('app.archived_emails_page.cancel')}
+					{$t('app.archived_emails_page.cancel')}
 				</Button>
 			</Dialog.Close>
 		</Dialog.Footer>

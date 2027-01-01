@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
@@ -9,7 +10,8 @@
 	import { api } from '$lib/api.client';
 	import { formatBytes } from '$lib/utils';
 	import { t } from '$lib/translations';
-	import type { CleanupBatchResult, CleanupRuleField } from '@open-archiver/types';
+	import { deletionJobs, isActive, showDeletionJob } from '$lib/deletionJobs.svelte';
+	import type { CleanupRuleField } from '@open-archiver/types';
 
 	let { data }: { data: PageData } = $props();
 
@@ -20,10 +22,11 @@
 	let preview = $derived(data.preview);
 	let error = $state('');
 	let confirming = $state(false);
-	let running = $state(false);
-	let stopRequested = false;
-	let progress = $state({ done: 0, total: 0, failed: 0 });
-	let finished = $state(false);
+	let starting = $state(false);
+	// One cleanup at a time: a second would only find the same emails.
+	const running = $derived(
+		starting || deletionJobs.list.some((job) => isActive(job) && job.label === 'Cleanup rules')
+	);
 
 	const tr = (key: string, values: Record<string, unknown> = {}) =>
 		$t(`app.cleanup.${key}`, values as never);
@@ -39,7 +42,6 @@
 
 	async function changeRules(action: () => Promise<unknown>) {
 		error = '';
-		finished = false;
 		try {
 			await action();
 			await invalidateAll();
@@ -64,29 +66,19 @@
 
 	async function run() {
 		confirming = false;
-		running = true;
-		finished = false;
-		stopRequested = false;
+		starting = true;
 		error = '';
-		progress = { done: 0, total: preview.matched, failed: 0 };
-		const skip: string[] = [];
 		try {
-			let result: CleanupBatchResult;
-			do {
-				result = await request('/cleanup/run', {
+			showDeletionJob(
+				await request('/cleanup/run', {
 					method: 'POST',
-					body: JSON.stringify({ sourceId: sourceId || undefined, skip }),
-				});
-				skip.push(...result.failed);
-				progress.done += result.deleted;
-				progress.failed = skip.length;
-			} while (result.remaining > 0 && !stopRequested);
-			finished = true;
+					body: JSON.stringify({ sourceId: sourceId || undefined }),
+				})
+			);
 		} catch (e) {
 			error = (e as Error).message;
 		}
-		await invalidateAll();
-		running = false;
+		starting = false;
 	}
 </script>
 
@@ -176,43 +168,22 @@
 			</select>
 		</label>
 		<span class="flex-1 text-sm font-semibold" aria-live="polite">
-			{#if running}
-				{tr('progress', { done: progress.done, total: progress.total })}
-			{:else}
-				{tr('summary', {
-					matched: preview.matched,
-					total: preview.total,
-					size: formatBytes(preview.matchedBytes),
-				})}
-			{/if}
+			{tr('summary', {
+				matched: preview.matched,
+				total: preview.total,
+				size: formatBytes(preview.matchedBytes),
+			})}
 		</span>
-		{#if running}
-			<progress class="w-48" value={progress.done} max={progress.total}></progress>
-			<Button variant="outline" class="cursor-pointer" onclick={() => (stopRequested = true)}>
-				{tr('stop')}
-			</Button>
-		{:else}
-			<Button
-				variant="destructive"
-				class="cursor-pointer"
-				disabled={!data.deletionEnabled || !preview.matched}
-				onclick={() => (confirming = true)}
-			>
-				{tr('delete_button', { count: preview.matched ?? 0 })}
-			</Button>
-		{/if}
+		<Button
+			variant="destructive"
+			class="cursor-pointer"
+			disabled={running || !data.deletionEnabled || !preview.matched}
+			onclick={() => (confirming = true)}
+		>
+			{tr('delete_button', { count: preview.matched ?? 0 })}
+		</Button>
 	</section>
 
-	{#if finished}
-		<Alert.Root>
-			<Alert.Description>
-				{tr('done', { done: progress.done })}
-				{#if progress.failed}
-					{tr('failed', { count: progress.failed })}
-				{/if}
-			</Alert.Description>
-		</Alert.Root>
-	{/if}
 	{#if preview.onLegalHold}
 		<p class="text-sm">{tr('held', { count: preview.onLegalHold })}</p>
 	{/if}
@@ -225,7 +196,7 @@
 					<li>
 						<a
 							class="hover:bg-muted flex gap-3 px-3 py-1.5"
-							href={`/dashboard/archived-emails/${email.id}`}
+							href={`${base}/dashboard/archived-emails/${email.id}`}
 							target="_blank"
 						>
 							<span class="w-64 shrink-0 truncate">{email.sender}</span>

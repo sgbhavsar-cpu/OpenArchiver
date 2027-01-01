@@ -1,3 +1,4 @@
+import { base } from '$app/paths';
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { api } from '$lib/server/api';
@@ -6,7 +7,7 @@ import type { PublicSsoConfig } from '@open-archiver/types';
 export const load = (async (event) => {
 	const { locals } = event;
 	if (locals.user) {
-		throw redirect(307, '/dashboard');
+		throw redirect(307, `${base}/dashboard`);
 	}
 
 	// Which SSO buttons to draw, if any. The endpoint belongs to the enterprise

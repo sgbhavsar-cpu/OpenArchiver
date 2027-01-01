@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { api } from '$lib/api.client';
 	import { t } from '$lib/translations';
 	import { formatBytes } from '$lib/utils';
@@ -68,7 +69,7 @@
 	});
 
 	const fullPageUrl = $derived(
-		`/dashboard/archived-emails/${emailId}` +
+		`${base}/dashboard/archived-emails/${emailId}` +
 			(terms.length
 				? `?q=${encodeURIComponent(terms.map((term) => `"${term}"`).join(' '))}`
 				: '')

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api.client';
 	import { Button } from '$lib/components/ui/button';
@@ -57,7 +58,7 @@
 			}
 			const loginData: LoginResponse = await res.json();
 			authStore.login(loginData.accessToken, loginData.user);
-			goto('/dashboard');
+			goto(`${base}/dashboard`);
 		} catch (e: unknown) {
 			setAlert({
 				type: 'error',
@@ -89,7 +90,7 @@
 			target="_blank"
 			class="flex flex-row items-center gap-2 font-bold"
 		>
-			<img src="/logos/logo-sq.svg" alt="OpenArchiver Logo" class="h-16 w-16" />
+			<img src="{base}/logos/logo-sq.svg" alt="OpenArchiver Logo" class="h-16 w-16" />
 			<span class="text-2xl">Open Archiver</span>
 		</a>
 	</div>
@@ -145,7 +146,7 @@
 		</Card.Content>
 
 		<Card.Footer>
-			<a href="/signin" class="text-muted-foreground text-sm hover:underline">
+			<a href="{base}/signin" class="text-muted-foreground text-sm hover:underline">
 				← {$t('app.auth.back_to_login')}
 			</a>
 		</Card.Footer>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Button } from '$lib/components/ui/button';
@@ -101,9 +102,9 @@
 			// enroll in TOTP before getting access — redirect to the forced enrollment page.
 			if ('requiresMfa' in loginData && loginData.requiresMfa) {
 				if ('enrollmentRequired' in loginData && loginData.enrollmentRequired) {
-					goto('/signin/mfa/enroll');
+					goto(`${base}/signin/mfa/enroll`);
 				} else {
-					goto('/signin/mfa');
+					goto(`${base}/signin/mfa`);
 				}
 				return;
 			}
@@ -111,7 +112,7 @@
 			// Normal login: persist the full-access token and go to the dashboard.
 			const fullLogin = loginData as LoginResponse;
 			authStore.login(fullLogin.accessToken, fullLogin.user);
-			goto('/dashboard');
+			goto(`${base}/dashboard`);
 		} catch (e: unknown) {
 			setAlert({
 				type: 'error',
@@ -140,7 +141,7 @@
 			target="_blank"
 			class="flex flex-row items-center gap-2 font-bold"
 		>
-			<img src="/logos/logo-sq.svg" alt="OpenArchiver Logo" class="h-16 w-16" />
+			<img src="{base}/logos/logo-sq.svg" alt="OpenArchiver Logo" class="h-16 w-16" />
 			<span class="text-2xl">Open Archiver</span>
 		</a>
 	</div>

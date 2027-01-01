@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button/index.js';
 	import * as Card from '$lib/components/ui/card';
@@ -30,7 +31,7 @@
 
 			const { accessToken, user } = await response.json();
 			authStore.login(accessToken, user);
-			goto('/dashboard');
+			goto(`${base}/dashboard`);
 		} catch (err: any) {
 			setAlert({
 				type: 'error',
@@ -59,7 +60,7 @@
 			target="_blank"
 			class="flex flex-row items-center gap-2 font-bold"
 		>
-			<img src="/logos/logo-sq.svg" alt="OpenArchiver Logo" class="h-16 w-16" />
+			<img src="{base}/logos/logo-sq.svg" alt="OpenArchiver Logo" class="h-16 w-16" />
 			<span class="text-2xl">Open Archiver</span>
 		</a>
 	</div>

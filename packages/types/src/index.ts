@@ -20,3 +20,4 @@ export * from './security.types';
 export * from './sso.types';
 export * from './cleanup.types';
 export * from './analytics.types';
+export * from './deletion-job.types';

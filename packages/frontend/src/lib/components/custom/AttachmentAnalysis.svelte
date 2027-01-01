@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import BarList from './BarList.svelte';
 	import AttachmentTable from './AttachmentTable.svelte';
 	import { formatBytes } from '$lib/utils';
@@ -23,7 +24,7 @@
 	function filesUrl(extra: Record<string, string> = {}) {
 		const params = new URLSearchParams({ source: sourceId, from, to, ...extra });
 		for (const [key, value] of [...params]) if (!value) params.delete(key);
-		return `/dashboard/attachments?${params}`;
+		return `${base}/dashboard/attachments?${params}`;
 	}
 
 	const rows = (items: SizeCount[], label: (key: string) => string, href: (key: string) => string) =>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
@@ -15,8 +16,7 @@
 	import X from 'lucide-svelte/icons/x';
 	import Search from 'lucide-svelte/icons/search';
 	import SearchX from 'lucide-svelte/icons/search-x';
-	import Sparkles from 'lucide-svelte/icons/sparkles';
-	import AdvancedSearchPanel from '$lib/components/search/AdvancedSearchPanel.svelte';
+		import AdvancedSearchPanel from '$lib/components/search/AdvancedSearchPanel.svelte';
 	import EmptyStateIcon from '$lib/components/custom/EmptyStateIcon.svelte';
 	import FolderTree from '$lib/components/custom/FolderTree.svelte';
 	import MailListItem from '$lib/components/custom/MailListItem.svelte';
@@ -63,7 +63,6 @@
 	let sort = $state(initial.sort ?? 'relevance');
 	let folder = $state(initial.folder ?? '');
 
-	let semantic = $state(initial.semantic === 'true');
 	let showFilters = $state(false);
 	let highlight = $state(true);
 	let openEmailId = $state<string | null>(null);
@@ -85,7 +84,11 @@
 	});
 
 	/** Serializes the full search state (keywords, options, filters) into URL params. */
-	function buildSearchParams(pageNum: number): URLSearchParams {
+	function buildSearchParams(
+		pageNum: number,
+		// Removed tags belong to the sentence they were removed from; a new one is read afresh.
+		ignore = keywords === data.keywords ? data.filterParams?.ignore : undefined
+	): URLSearchParams {
 		const params = new URLSearchParams();
 		if (keywords) params.set('keywords', keywords);
 		params.set('page', String(pageNum));
@@ -110,12 +113,17 @@
 		}
 		if (folder && selectedSources.length === 1) params.set('folder', folder);
 		if (sort !== 'relevance') params.set('sort', sort);
-		if (semantic) params.set('semantic', 'true');
+		if (ignore) params.set('ignore', ignore);
 		return params;
 	}
 
-	const buildPageUrl = (pageNum: number) => `/dashboard/search?${buildSearchParams(pageNum)}`;
+	const buildPageUrl = (pageNum: number) => `${base}/dashboard/search?${buildSearchParams(pageNum)}`;
 	const runSearch = () => goto(buildPageUrl(1), { keepFocus: true, noScroll: true });
+
+	function removeTag(kind: string) {
+		const ignore = [data.filterParams?.ignore, kind].filter(Boolean).join(',');
+		goto(`${base}/dashboard/search?${buildSearchParams(1, ignore)}`, { keepFocus: true, noScroll: true });
+	}
 
 	function handleSearch(e: SubmitEvent) {
 		e.preventDefault();
@@ -132,7 +140,7 @@
 		selectedSources = sourceId ? [sourceId] : [];
 		folder = path;
 		if (keywords || path) runSearch();
-		else goto('/dashboard/search');
+		else goto(`${base}/dashboard/search`);
 	}
 
 	function clearSearch() {
@@ -150,7 +158,7 @@
 		sort = 'relevance';
 		folder = '';
 		showFilters = false;
-		goto('/dashboard/search');
+		goto(`${base}/dashboard/search`);
 	}
 
 	/** A short plain-text extract around the first matching word of the body. */
@@ -165,7 +173,7 @@
 	}
 
 	const resultUrl = (id: string) =>
-		`/dashboard/archived-emails/${id}` +
+		`${base}/dashboard/archived-emails/${id}` +
 		(data.keywords ? `?q=${encodeURIComponent(data.keywords)}` : '');
 
 	/** A plain click reads in the pane; narrow screens and modified clicks open the full page. */
@@ -241,21 +249,6 @@
 				<Paperclip class="h-4 w-4" />
 				{$t('app.search_view.has_attachments')}
 			</button>
-			{#if data.semanticStatus?.enabled}
-				<button
-					type="button"
-					class="{chip} {semantic ? 'bg-accent font-semibold' : ''}"
-					aria-pressed={semantic}
-					title={$t('app.search_view.meaning_hint')}
-					onclick={() => {
-						semantic = !semantic;
-						if (keywords) runSearch();
-					}}
-				>
-					<Sparkles class="h-4 w-4" />
-					{$t('app.search_view.meaning')}
-				</button>
-			{/if}
 			<button
 				type="button"
 				class="{chip} {highlight ? 'bg-accent font-semibold' : ''}"
@@ -280,8 +273,30 @@
 				{$t('app.search_view.close')}
 			</button>
 		</div>
-		{#if semantic && data.semanticStatus?.enabled}
-			{#if searchResult?.semantic === 'unavailable'}
+		{#if searchResult?.understood?.length}
+			<div class="flex flex-wrap items-center gap-2" role="group">
+				<span class="text-muted-foreground text-sm"
+					>{$t('app.search_view.understood')}</span
+				>
+				{#each searchResult.understood as part (part.kind + part.value)}
+					{@const label = `${$t(`app.search_view.part_${part.kind}` as never)}${
+						part.kind === 'attachment' ? '' : `: ${part.value}`
+					}`}
+					<button
+						type="button"
+						class="{chip} bg-accent"
+						title={$t('app.search_view.remove_part')}
+						aria-label="{$t('app.search_view.remove_part')}: {label}"
+						onclick={() => removeTag(part.kind)}
+					>
+						{label}
+						<X class="h-3 w-3" />
+					</button>
+				{/each}
+			</div>
+		{/if}
+		{#if searchResult?.semantic && data.semanticStatus?.enabled}
+			{#if searchResult.semantic === 'unavailable'}
 				<p class="text-destructive text-sm" role="status">
 					{$t('app.search_view.meaning_unavailable')}
 				</p>

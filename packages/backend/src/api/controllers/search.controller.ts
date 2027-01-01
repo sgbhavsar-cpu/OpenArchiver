@@ -5,12 +5,14 @@ import { MatchingStrategies } from 'meilisearch';
 import {
 	TEXT_FILTER_FIELDS,
 	type SearchFilters,
+	type SearchPartKind,
 	type SearchScope,
 	type SearchSortOption,
 	type TextFilterField,
 } from '@open-archiver/types';
 import { normalizeEmailAddress } from '../../helpers/emailAddress';
 import { parseAddressPattern } from '../../helpers/meiliFilter';
+import { SEARCH_PART_KINDS } from '../../helpers/queryUnderstanding';
 
 const SEARCH_SCOPES: SearchScope[] = [
 	'subject',
@@ -161,6 +163,12 @@ export class SearchController {
 				return;
 			}
 
+			const ignore = csv(req.query.ignore) as SearchPartKind[] | undefined;
+			if (ignore?.some((kind) => !SEARCH_PART_KINDS.includes(kind))) {
+				res.status(400).json({ message: req.t('search.invalidParam') });
+				return;
+			}
+
 			const hasFilters = Object.keys(filters).length > 0;
 
 			// Keywords are required unless at least one filter is present
@@ -183,6 +191,8 @@ export class SearchController {
 					matchingStrategy: matchingStrategy as MatchingStrategies,
 					semantic: req.query.semantic === 'true',
 					brief: req.query.brief === 'true',
+					smart: req.query.smart === 'true',
+					ignore,
 				},
 				userId,
 				req.ip || 'unknown'

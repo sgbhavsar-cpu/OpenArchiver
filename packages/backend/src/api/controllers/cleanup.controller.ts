@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { CleanupService, InvalidCleanupRuleError } from '../../services/CleanupService';
-import { UserService } from '../../services/UserService';
+import { DeletionJobService } from '../../services/DeletionJobService';
 import { checkDeletionEnabled } from '../../helpers/deletionGuard';
 import { config } from '../../config';
 import { logger } from '../../config/logger';
@@ -10,8 +10,6 @@ const asUuid = (value: unknown) =>
 	typeof value === 'string' && UUID.test(value) ? value : undefined;
 
 export class CleanupController {
-	private userService = new UserService();
-
 	private fail(req: Request, res: Response, error: unknown): Response {
 		if (error instanceof InvalidCleanupRuleError) {
 			return res.status(400).json({ message: error.message });
@@ -70,13 +68,18 @@ export class CleanupController {
 		try {
 			const sourceId = asUuid(req.body?.sourceId);
 			if (req.body?.sourceId && !sourceId) return res.status(400).json({ message: 'Bad source' });
-			const skip = Array.isArray(req.body?.skip)
-				? req.body.skip.filter((id: unknown) => asUuid(id))
-				: [];
-			const actor = req.user?.sub ? await this.userService.findById(req.user.sub) : null;
-			if (!actor) return res.status(401).json({ message: req.t('errors.unauthorized') });
-			return res.json(
-				await CleanupService.runBatch(actor, req.ip || 'unknown', sourceId, skip)
+			if (!req.user?.sub) {
+				return res.status(401).json({ message: req.t('errors.unauthorized') });
+			}
+			const ids = await CleanupService.matchingIds(sourceId);
+			if (!ids.length) return res.status(400).json({ message: 'Nothing matches the rules' });
+			return res.status(202).json(
+				await DeletionJobService.create(
+					req.user.sub,
+					req.ip || 'unknown',
+					'Cleanup rules',
+					ids
+				)
 			);
 		} catch (error) {
 			return this.fail(req, res, error);

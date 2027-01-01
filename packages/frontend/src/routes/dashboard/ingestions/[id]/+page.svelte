@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import * as Card from '$lib/components/ui/card/index.js';
 	import * as Table from '$lib/components/ui/table';
@@ -52,7 +53,7 @@
 		<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 			<div class="space-y-1">
 				<a
-					href="/dashboard/ingestions"
+					href="{base}/dashboard/ingestions"
 					class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-sm"
 				>
 					<ArrowLeft class="h-4 w-4" />
@@ -79,7 +80,7 @@
 			</div>
 			<Button
 				variant="outline"
-				href="/dashboard/archived-emails?ingestionSourceId={stats.sourceId}"
+				href="{base}/dashboard/archived-emails?ingestionSourceId={stats.sourceId}"
 			>
 				<Mail class="mr-2 h-4 w-4" />
 				{$t('app.ingestions.view_emails')}
@@ -301,7 +302,7 @@
 				<Card.Content class="space-y-2">
 					{#each stats.children as child (child.id)}
 						<a
-							href="/dashboard/ingestions/{child.id}"
+							href="{base}/dashboard/ingestions/{child.id}"
 							class="hover:bg-muted flex items-center justify-between rounded-md border p-3"
 						>
 							<span class="font-medium">{child.name}</span>

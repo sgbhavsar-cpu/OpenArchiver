@@ -533,6 +533,8 @@ export class ArchivedEmailService {
 			 * Human-readable name of the retention rule that triggered deletion
 			 */
 			governingRule?: string;
+			/** The caller has already removed this email from the search index, and seen it done. */
+			alreadyUnindexed?: boolean;
 		} = {}
 	): Promise<void> {
 		checkDeletionEnabled({ allowSystemDelete: options.systemDelete });
@@ -623,9 +625,11 @@ export class ArchivedEmailService {
 		// can rebuild this document or even name it, so a delete task that fails afterwards strands
 		// it in the index and search offers a result that cannot be opened (#446). Throwing here
 		// leaves the email intact and the operation repeatable.
-		const searchService = new SearchService();
-		const deletionTask = await searchService.deleteDocuments('emails', [emailId]);
-		await searchService.waitForTask(deletionTask.taskUid);
+		if (!options.alreadyUnindexed) {
+			const searchService = new SearchService();
+			const deletionTask = await searchService.deleteDocuments('emails', [emailId]);
+			await searchService.waitForTask(deletionTask.taskUid);
+		}
 
 		await db.delete(archivedEmails).where(eq(archivedEmails.id, emailId));
 

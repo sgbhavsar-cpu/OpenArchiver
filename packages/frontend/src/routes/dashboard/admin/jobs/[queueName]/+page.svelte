@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import * as Card from '$lib/components/ui/card';
 	import { t } from '$lib/translations';
@@ -51,7 +52,7 @@
 </svelte:head>
 
 <div class="space-y-4">
-	<a href="/dashboard/admin/jobs" class="text-primary mb-1 text-sm hover:underline">
+	<a href="{base}/dashboard/admin/jobs" class="text-primary mb-1 text-sm hover:underline">
 		&larr; {$t('app.jobs.back_to_queues')}
 	</a>
 	<h1 class="text-2xl font-bold capitalize">{queue.name.split('_').join(' ')}</h1>
@@ -125,7 +126,7 @@
 							>
 							<Table.Cell>
 								<a
-									href="/dashboard/archived-emails?ingestionSourceId={job.ingestionSourceId}"
+									href="{base}/dashboard/archived-emails?ingestionSourceId={job.ingestionSourceId}"
 									>{job.ingestionSourceId || 'N/A'}</a
 								>
 							</Table.Cell>
@@ -160,7 +161,7 @@
 						<Pagination.Content>
 							<Pagination.Item>
 								<a
-									href={`/dashboard/admin/jobs/${queue.name}?status=${selectedStatus}&page=${
+									href={`${base}/dashboard/admin/jobs/${queue.name}?status=${selectedStatus}&page=${
 										currentPage - 1
 									}`}
 								>
@@ -180,7 +181,7 @@
 								{:else}
 									<Pagination.Item>
 										<a
-											href={`/dashboard/admin/jobs/${queue.name}?status=${selectedStatus}&page=${page.value}`}
+											href={`${base}/dashboard/admin/jobs/${queue.name}?status=${selectedStatus}&page=${page.value}`}
 										>
 											<Pagination.Link
 												{page}
@@ -194,7 +195,7 @@
 							{/each}
 							<Pagination.Item>
 								<a
-									href={`/dashboard/admin/jobs/${queue.name}?status=${selectedStatus}&page=${
+									href={`${base}/dashboard/admin/jobs/${queue.name}?status=${selectedStatus}&page=${
 										currentPage + 1
 									}`}
 								>

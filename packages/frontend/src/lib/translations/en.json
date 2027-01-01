@@ -678,8 +678,13 @@
 			"generated_message": "Your API key is generated, please copy and save it in a secure place. This key will only be shown once."
 		},
 		"search_view": {
-			"meaning": "Search by meaning",
-			"meaning_hint": "Also find emails that say it in other words",
+			"understood": "Understood as",
+			"remove_part": "Remove and search again",
+			"part_from": "From",
+			"part_to": "To",
+			"part_date": "Date",
+			"part_type": "File",
+			"part_attachment": "Has attachment",
 			"meaning_unavailable": "Search by meaning is not responding, so these are keyword results.",
 			"meaning_progress": "Still preparing: {{done}} of {{total}} emails can be found by meaning. All of them can be found by keywords.",
 			"all_folders": "All folders",
@@ -1470,6 +1475,19 @@
 			"builtin_role_names": "Built-in role names",
 			"policy_saved": "Seat policy saved",
 			"policy_saved_desc": "Seats have been recounted with the new policy."
+		},
+		"deletion_jobs": {
+			"status_queued": "Waiting to delete",
+			"status_running": "Deleting",
+			"status_done": "Deleted",
+			"status_cancelled": "Stopped",
+			"status_failed": "Could not finish deleting",
+			"progress": "{{deleted}} of {{total}} emails",
+			"failed": "{{count}} failed",
+			"stop": "Stop",
+			"dismiss": "Dismiss",
+			"stop_error": "Could not stop the deletion",
+			"selected_emails": "Selected emails"
 		},
 		"cleanup": {
 			"title": "Cleanup",

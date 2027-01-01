@@ -1,3 +1,4 @@
+import { base } from '$app/paths';
 import { writable } from 'svelte/store';
 import { browser } from '$app/environment';
 import type { User } from '@open-archiver/types';
@@ -21,13 +22,13 @@ const createAuthStore = () => {
 		subscribe,
 		login: (accessToken: string, user: Omit<User, 'passwordHash'>) => {
 			if (browser) {
-				document.cookie = `${accessTokenCookieName(window.location.port)}=${accessToken}; path=/; max-age=604800; samesite=strict`;
+				document.cookie = `${accessTokenCookieName(window.location.port)}=${accessToken}; path=${base || '/'}; max-age=604800; samesite=strict`;
 			}
 			set({ accessToken, user });
 		},
 		logout: () => {
 			if (browser) {
-				document.cookie = `${accessTokenCookieName(window.location.port)}=; path=/; max-age=-1; samesite=strict`;
+				document.cookie = `${accessTokenCookieName(window.location.port)}=; path=${base || '/'}; max-age=-1; samesite=strict`;
 			}
 			set(initialValue);
 		},

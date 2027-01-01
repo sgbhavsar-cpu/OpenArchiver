@@ -8,6 +8,9 @@ const config = {
 	preprocess: vitePreprocess(),
 	kit: {
 		adapter: adapter(),
+		// Set BASE_PATH (for example /mailarchive) at build time to serve the app under a
+		// sub-folder of a shared host. Empty serves it from the root, as before.
+		paths: { base: process.env.BASE_PATH || '', relative: false },
 		/**
 		 * The built-in cross-origin form check is moved into hooks.server.ts,
 		 * where one path can be exempted: /signin/sso/callback/saml, the SAML

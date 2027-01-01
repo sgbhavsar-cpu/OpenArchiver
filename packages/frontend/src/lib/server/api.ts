@@ -1,7 +1,8 @@
+import { base } from '$app/paths';
 import type { RequestEvent } from '@sveltejs/kit';
 import { accessTokenCookieName } from '$lib/auth-cookie';
 
-const BASE_URL = '/api/v1'; // Using a relative URL for proxying
+const BASE_URL = `${base}/api/v1`; // Using a relative URL for proxying
 
 /**
  * A custom fetch wrapper for the server-side to automatically handle authentication headers.

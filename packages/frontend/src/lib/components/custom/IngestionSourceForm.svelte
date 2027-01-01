@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type {
 		SafeIngestionSource,
 		CreateIngestionSourceDto,
@@ -254,8 +255,8 @@
 	const resolvedRedirectUri = $derived(
 		oauthRedirectUri ??
 			(typeof window !== 'undefined'
-				? `${window.location.origin}/api/v1/oauth/callback`
-				: '/api/v1/oauth/callback')
+				? `${window.location.origin}${base}/api/v1/oauth/callback`
+				: `${base}/api/v1/oauth/callback`)
 	);
 
 	const triggerContent = $derived(
@@ -535,7 +536,7 @@
 		});
 
 		const { accessToken } = get(authStore);
-		xhr.open('POST', '/api/v1/upload');
+		xhr.open('POST', `${base}/api/v1/upload`);
 		if (accessToken) {
 			xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
 		}

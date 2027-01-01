@@ -1,6 +1,5 @@
-import { and, count, desc, eq, notInArray, or, sql, SQL } from 'drizzle-orm';
+import { and, count, desc, eq, or, sql, SQL } from 'drizzle-orm';
 import type {
-	CleanupBatchResult,
 	CleanupPreview,
 	CleanupRule,
 	CleanupRuleField,
@@ -8,11 +7,8 @@ import type {
 } from '@open-archiver/types';
 import { db } from '../database';
 import { archivedEmails, cleanupRules } from '../database/schema';
-import { ArchivedEmailService } from './ArchivedEmailService';
-import { logger } from '../config/logger';
 
 const FIELDS: CleanupRuleField[] = ['sender', 'domain', 'subject', 'folder'];
-export const CLEANUP_BATCH_SIZE = 25;
 
 export class InvalidCleanupRuleError extends Error {}
 
@@ -131,45 +127,20 @@ export class CleanupService {
 		};
 	}
 
-	/**
-	 * Deletes one batch of matching emails through the normal delete path, which removes the
-	 * stored files, the search index entry and the row, and writes the audit log.
-	 */
-	public static async runBatch(
-		actor: User,
-		actorIp: string,
-		sourceId: string | undefined,
-		skip: string[]
-	): Promise<CleanupBatchResult> {
+	/** Every email the saved rules match, apart from those on legal hold. */
+	public static async matchingIds(sourceId: string | undefined): Promise<string[]> {
 		const rules = await this.listRules();
-		if (!rules.length) return { deleted: 0, failed: [], remaining: 0 };
-
-		const where = and(
-			sourceId ? eq(archivedEmails.ingestionSourceId, sourceId) : undefined,
-			or(...rules.map(ruleCondition)),
-			eq(archivedEmails.isOnLegalHold, false),
-			skip.length ? notInArray(archivedEmails.id, skip) : undefined
-		);
-		const batch = await db
+		if (!rules.length) return [];
+		const rows = await db
 			.select({ id: archivedEmails.id })
 			.from(archivedEmails)
-			.where(where)
-			.limit(CLEANUP_BATCH_SIZE);
-
-		let deleted = 0;
-		const failed: string[] = [];
-		for (const { id } of batch) {
-			try {
-				await ArchivedEmailService.deleteArchivedEmail(id, actor, actorIp);
-				deleted++;
-			} catch (error) {
-				logger.error({ error, emailId: id }, 'Cleanup could not delete an email');
-				failed.push(id);
-			}
-		}
-
-		const [left] = await db.select({ n: count() }).from(archivedEmails).where(where);
-		// Failed rows still match, but the caller will skip them from now on.
-		return { deleted, failed, remaining: left.n - failed.length };
+			.where(
+				and(
+					sourceId ? eq(archivedEmails.ingestionSourceId, sourceId) : undefined,
+					or(...rules.map(ruleCondition)),
+					eq(archivedEmails.isOnLegalHold, false)
+				)
+			);
+		return rows.map((row) => row.id);
 	}
 }

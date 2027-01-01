@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import * as Card from '$lib/components/ui/card';
 	import { t } from '$lib/translations';
@@ -17,7 +18,7 @@
 
 	<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
 		{#each queues as queue}
-			<a href={`/dashboard/admin/jobs/${queue.name}`} class="block">
+			<a href={`${base}/dashboard/admin/jobs/${queue.name}`} class="block">
 				<Card.Root class=" hover:shadow-md">
 					<Card.Header>
 						<Card.Title class="capitalize">{queue.name.split('_').join(' ')}</Card.Title

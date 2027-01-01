@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { ActionData, PageData } from './$types';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
@@ -269,8 +270,8 @@
 			const sourceId = email.ingestionSource?.id ?? email.ingestionSourceId;
 			await goto(
 				sourceId
-					? `/dashboard/archived-emails?ingestionSourceId=${sourceId}`
-					: '/dashboard/archived-emails',
+					? `${base}/dashboard/archived-emails?ingestionSourceId=${sourceId}`
+					: `${base}/dashboard/archived-emails`,
 				{ invalidateAll: true }
 			);
 		} catch (error) {
@@ -322,7 +323,7 @@
 									<div class="flex flex-wrap items-center gap-2">
 										<span>{$t('app.archive.ingestion_source')}:</span>
 										<a
-											href="/dashboard/archived-emails?ingestionSourceId={email
+											href="{base}/dashboard/archived-emails?ingestionSourceId={email
 												.ingestionSource.id}"
 											class="bg-muted hover:bg-muted/80 truncate rounded p-1.5 text-xs underline-offset-2 hover:underline"
 											>{email.ingestionSource.name}</a

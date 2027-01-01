@@ -1,3 +1,4 @@
+import { base } from '$app/paths';
 import { redirect } from '@sveltejs/kit';
 import type { RequestHandler } from '@sveltejs/kit';
 import { accessTokenCookieName } from '$lib/auth-cookie';
@@ -33,7 +34,7 @@ export const POST: RequestHandler = async (event) => {
 	}
 
 	if (!samlResponse || !relayState) {
-		redirect(303, '/signin?ssoError=missing_parameters');
+		redirect(303, `${base}/signin?ssoError=missing_parameters`);
 	}
 
 	// Same client-address forwarding the server-side api() helper performs:
@@ -49,14 +50,14 @@ export const POST: RequestHandler = async (event) => {
 
 	let login: LoginResponse;
 	try {
-		const response = await fetch('/api/v1/enterprise/sso/saml/exchange', {
+		const response = await fetch(`${base}/api/v1/enterprise/sso/saml/exchange`, {
 			method: 'POST',
 			headers,
 			body: JSON.stringify({ samlResponse, relayState }),
 		});
 
 		if (!response.ok) {
-			redirect(303, '/signin?ssoError=exchange_failed');
+			redirect(303, `${base}/signin?ssoError=exchange_failed`);
 		}
 
 		login = await response.json();
@@ -66,11 +67,11 @@ export const POST: RequestHandler = async (event) => {
 			throw error;
 		}
 		console.error('SAML exchange request failed:', error);
-		redirect(303, '/signin?ssoError=exchange_failed');
+		redirect(303, `${base}/signin?ssoError=exchange_failed`);
 	}
 
 	cookies.set(accessTokenCookieName(url.port), login.accessToken, {
-		path: '/',
+		path: base || '/',
 		// The token is read by client-side JavaScript, so httpOnly is not an option here.
 		httpOnly: false,
 		// Lax, not strict: this navigation chain was initiated by the identity
@@ -82,5 +83,5 @@ export const POST: RequestHandler = async (event) => {
 		maxAge: 604800,
 	});
 
-	redirect(303, '/dashboard');
+	redirect(303, `${base}/dashboard`);
 };

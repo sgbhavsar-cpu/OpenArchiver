@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import { goto, invalidateAll } from '$app/navigation';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { api } from '$lib/api.client';
-	import { deleteEmails } from '$lib/deleteEmails';
+	import { startDeletionJob } from '$lib/deletionJobs.svelte';
 	import { setAlert } from '$lib/components/custom/alert/alert-state.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import BarList from '$lib/components/custom/BarList.svelte';
@@ -39,7 +40,7 @@
 			params.set('recipientDomain', selection.recipientDomain);
 		if (selection.from) params.set('from', selection.from);
 		if (selection.to) params.set('to', selection.to);
-		return `/dashboard/analysis?${params}`;
+		return `${base}/dashboard/analysis?${params}`;
 	}
 	const select = (change: Partial<Selection>) =>
 		goto(pageUrl({ ...current, ...change }), { keepFocus: true, noScroll: true });
@@ -55,7 +56,7 @@
 			params.set('recipientDomain', all.recipientDomain);
 		if (all.from) params.set('from', all.from);
 		if (all.to) params.set('to', all.to);
-		return `/dashboard/archived-emails?${params}`;
+		return `${base}/dashboard/archived-emails?${params}`;
 	}
 
 	const monthName = (year: number, month: number) =>
@@ -152,8 +153,6 @@
 	/** The row being deleted: its emails are looked up first, so the dialog states the true number. */
 	let pending = $state<{ label: string; ids: string[] } | null>(null);
 	let deleting = $state(false);
-	let deletedCount = $state(0);
-	let stopRequested = false;
 
 	const showError = (message: string) =>
 		setAlert({
@@ -176,7 +175,6 @@
 			);
 			const body = await res.json();
 			if (!res.ok) throw new Error(body.message);
-			deletedCount = 0;
 			pending = { label, ids: body.map((row: { id: string }) => row.id) };
 		} catch (e) {
 			showError(e instanceof Error ? e.message : String(e));
@@ -186,21 +184,17 @@
 	async function confirmDelete() {
 		if (!pending) return;
 		deleting = true;
-		stopRequested = false;
-		const { failed, message } = await deleteEmails(
-			pending.ids,
-			(deleted) => (deletedCount = deleted),
-			() => stopRequested
-		);
+		try {
+			await startDeletionJob(pending.ids, pending.label);
+			pending = null;
+		} catch (e) {
+			showError(e instanceof Error ? e.message : String(e));
+		}
 		deleting = false;
-		pending = null;
-		if (failed) showError(`${failed}: ${message}`);
-		await invalidateAll();
 	}
 
 	const closeDialog = () => {
-		if (deleting) stopRequested = true;
-		else pending = null;
+		if (!deleting) pending = null;
 	};
 
 	const chip =
@@ -218,7 +212,7 @@
 			class="bg-background h-9 rounded-md border px-2 text-sm"
 			aria-label={tr('source')}
 			value={data.sourceId}
-			onchange={(e) => goto(`/dashboard/analysis?source=${e.currentTarget.value}`)}
+			onchange={(e) => goto(`${base}/dashboard/analysis?source=${e.currentTarget.value}`)}
 		>
 			{#each data.sources as source (source.id)}
 				<option value={source.id}>{source.name}</option>
@@ -408,12 +402,10 @@
 			</Dialog.Header>
 			<Dialog.Footer class="sm:justify-start">
 				<Button variant="destructive" disabled={deleting} onclick={confirmDelete}>
-					{deleting
-						? tr('deleting', { done: deletedCount, total: pending.ids.length })
-						: tr('delete_yes')}
+					{tr('delete_yes')}
 				</Button>
-				<Button variant="secondary" onclick={closeDialog}>
-					{deleting ? tr('stop') : tr('delete_no')}
+				<Button variant="secondary" disabled={deleting} onclick={closeDialog}>
+					{tr('delete_no')}
 				</Button>
 			</Dialog.Footer>
 		{/if}

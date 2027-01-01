@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import { Badge } from '$lib/components/ui/badge';
 	import {
@@ -137,7 +138,7 @@
 			</CardHeader>
 			<CardContent>
 				<p>{$t('app.license_page.seat_policy_violation_message')}</p>
-				<a href="/dashboard/admin/seats" class="mt-2 inline-block text-sm underline">
+				<a href="{base}/dashboard/admin/seats" class="mt-2 inline-block text-sm underline">
 					{$t('app.license_page.seat_policy_violation_link')}
 				</a>
 			</CardContent>
@@ -157,7 +158,7 @@
 			</CardHeader>
 			<CardContent>
 				<p>{$t('app.license_page.seat_policy_violation_message')}</p>
-				<a href="/dashboard/admin/seats" class="mt-2 inline-block text-sm underline">
+				<a href="{base}/dashboard/admin/seats" class="mt-2 inline-block text-sm underline">
 					{$t('app.license_page.seat_policy_violation_link')}
 				</a>
 			</CardContent>

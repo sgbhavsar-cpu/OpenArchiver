@@ -1,3 +1,4 @@
+import { base } from '$app/paths';
 import { redirect } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
 
@@ -7,12 +8,12 @@ export const load: PageLoad = async ({ parent }) => {
 	// An instance without any account always goes to /setup, even when the browser still carries a
 	// token from a previous install that decodes fine but points at a user who no longer exists.
 	if (needsSetup) {
-		throw redirect(307, '/setup');
+		throw redirect(307, `${base}/setup`);
 	}
 
 	if (user) {
-		throw redirect(307, '/dashboard');
+		throw redirect(307, `${base}/dashboard`);
 	} else {
-		throw redirect(307, '/signin');
+		throw redirect(307, `${base}/signin`);
 	}
 };

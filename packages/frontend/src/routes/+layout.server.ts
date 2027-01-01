@@ -1,3 +1,4 @@
+import { base } from '$app/paths';
 import { error, redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import 'dotenv/config';
@@ -30,16 +31,16 @@ export const load: LayoutServerLoad = async (event) => {
 		// verifies while JWT_SECRET is unchanged. Drop it so the instance starts from a clean slate.
 		const cookieName = accessTokenCookieName(url.port);
 		if (event.cookies.get(cookieName)) {
-			event.cookies.delete(cookieName, { path: '/' });
+			event.cookies.delete(cookieName, { path: base || '/' });
 		}
 
-		if (url.pathname !== '/setup') {
-			throw redirect(307, '/setup');
+		if (url.pathname !== `${base}/setup`) {
+			throw redirect(307, `${base}/setup`);
 		}
 	}
 
-	if (!needsSetup && url.pathname === '/setup') {
-		throw redirect(307, '/signin');
+	if (!needsSetup && url.pathname === `${base}/setup`) {
+		throw redirect(307, `${base}/signin`);
 	}
 
 	const systemSettingsResponse = await api('/settings/system', event);

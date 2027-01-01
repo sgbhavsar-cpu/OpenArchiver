@@ -1,3 +1,4 @@
+import { base } from '$app/paths';
 import type { Handle } from '@sveltejs/kit';
 import { text } from '@sveltejs/kit';
 import { dev } from '$app/environment';
@@ -16,7 +17,7 @@ const JWT_SECRET_ENCODED = new TextEncoder().encode(process.env.JWT_SECRET);
  * trust the post — the SAMLResponse inside it is signature-checked against the
  * IdP certificate, and its RelayState must match a stored single-use value.
  */
-const CROSS_ORIGIN_FORM_ALLOWED = new Set(['/signin/sso/callback/saml']);
+const CROSS_ORIGIN_FORM_ALLOWED = new Set([`${base}/signin/sso/callback/saml`]);
 
 const FORM_CONTENT_TYPES = [
 	'application/x-www-form-urlencoded',

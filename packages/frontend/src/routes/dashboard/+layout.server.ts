@@ -1,3 +1,4 @@
+import { base } from '$app/paths';
 import { redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import { api } from '$lib/server/api';
@@ -6,7 +7,7 @@ import type { MfaStatus } from '@open-archiver/types';
 export const load: LayoutServerLoad = async (event) => {
 	const { locals } = event;
 	if (!locals.user) {
-		throw redirect(302, '/signin');
+		throw redirect(302, `${base}/signin`);
 	}
 
 	// Fetch the 2FA grace deadline so the global warning banner can be shown on every

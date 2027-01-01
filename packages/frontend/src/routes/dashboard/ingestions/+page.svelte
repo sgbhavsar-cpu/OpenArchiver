@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import * as Table from '$lib/components/ui/table';
 	import { Button } from '$lib/components/ui/button';
@@ -153,7 +154,7 @@
 						show: true,
 					}
 		);
-		goto('/dashboard/ingestions', { replaceState: true });
+		goto(`${base}/dashboard/ingestions`, { replaceState: true });
 	});
 
 	// Group sources: roots (mergedIntoId is null/undefined) and their children
@@ -729,7 +730,7 @@
 									{/if}
 									<a
 										class="link"
-										href="/dashboard/archived-emails?ingestionSourceId={source.id}"
+										href="{base}/dashboard/archived-emails?ingestionSourceId={source.id}"
 										>{source.name}</a
 									>
 									{#if hasChildren}
@@ -810,7 +811,7 @@
 										>
 										<DropdownMenu.Item
 											onclick={() =>
-												goto(`/dashboard/ingestions/${source.id}`)}
+												goto(`${base}/dashboard/ingestions/${source.id}`)}
 											>{$t('app.ingestions.view_stats')}</DropdownMenu.Item
 										>
 										<DropdownMenu.Item onclick={() => openEditDialog(source)}
@@ -876,7 +877,7 @@
 											<!-- Child emails are stored under the root source — link to root -->
 											<a
 												class="link"
-												href="/dashboard/archived-emails?ingestionSourceId={child.mergedIntoId}"
+												href="{base}/dashboard/archived-emails?ingestionSourceId={child.mergedIntoId}"
 												>{child.name}</a
 											>
 										</div>
@@ -945,7 +946,7 @@
 												>
 												<DropdownMenu.Item
 													onclick={() =>
-														goto(`/dashboard/ingestions/${child.id}`)}
+														goto(`${base}/dashboard/ingestions/${child.id}`)}
 													>{$t(
 														'app.ingestions.view_stats'
 													)}</DropdownMenu.Item

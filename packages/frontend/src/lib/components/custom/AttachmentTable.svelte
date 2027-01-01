@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { invalidateAll } from '$app/navigation';
 	import { api } from '$lib/api.client';
 	import { setAlert } from '$lib/components/custom/alert/alert-state.svelte';
@@ -113,7 +114,7 @@
 					<td class="max-w-96 p-2">
 						<a
 							class="block truncate hover:underline"
-							href="/dashboard/archived-emails/{file.emailId}"
+							href="{base}/dashboard/archived-emails/{file.emailId}"
 							title={file.subject}>{file.subject || tr('no_subject')}</a
 						>
 						<span class="text-muted-foreground block truncate text-xs">
@@ -130,7 +131,7 @@
 						>
 						<a
 							class={action}
-							href="/dashboard/archived-emails/{file.emailId}"
+							href="{base}/dashboard/archived-emails/{file.emailId}"
 							title={tr('open_email')}
 							aria-label="{tr('open_email')}: {file.filename}"><Mail class="h-4 w-4" /></a
 						>

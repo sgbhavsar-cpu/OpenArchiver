@@ -28,6 +28,7 @@ import { briefHit } from '../helpers/briefHit';
 import { resolveTextFilters } from './TextFilterService';
 import { AuditService } from './AuditService';
 import { SemanticService, EMBEDDER } from './SemanticService';
+import { SmartQueryService } from './SmartQueryService';
 import { IngestionService } from './IngestionService';
 import { logger } from '../config/logger';
 import { db } from '../database';
@@ -387,6 +388,18 @@ export class SearchService {
 			limit = 10,
 			matchingStrategy = 'last',
 		} = dto;
+
+		// A sentence in the search box carries its own filters.
+		const smart =
+			dto.smart && query.trim()
+				? await SmartQueryService.understand(query, [
+						...(dto.ignore ?? []),
+						// A filter set by hand stands; the words for it are then just words.
+						...(filters?.from ? (['from'] as const) : []),
+						...(filters?.to ? (['to'] as const) : []),
+					])
+				: undefined;
+		const words = smart ? smart.keywords : query;
 		const index = await this.getIndex<EmailDocument>('emails');
 
 		const searchParams: SearchParams = {
@@ -400,7 +413,7 @@ export class SearchService {
 		// Sorting: default stays newest-first; 'relevance' omits sort so Meilisearch ranking applies.
 		if (sort === 'date_asc') {
 			searchParams.sort = ['timestamp:asc'];
-		} else if (sort !== 'relevance') {
+		} else if (sort !== 'relevance' || !words) {
 			searchParams.sort = ['timestamp:desc'];
 		}
 
@@ -425,6 +438,21 @@ export class SearchService {
 			userFilter = buildEmailSearchFilter(await resolveTextFilters(expanded));
 		}
 
+		// What the sentence asked for narrows the hand-set filters further.
+		if (smart) {
+			const read = buildEmailSearchFilter({
+				from: smart.from,
+				to: smart.to,
+				dateFrom: smart.dateFrom,
+				dateTo: smart.dateTo,
+				hasAttachments: smart.hasAttachments,
+				ids: smart.extensions
+					? await SmartQueryService.emailsWithFileTypes(smart.extensions)
+					: undefined,
+			});
+			if (read) userFilter = userFilter ? `${userFilter} AND ${read}` : read;
+		}
+
 		// Access-control filter: the user may only search emails they are allowed to see.
 		// Both sides are parenthesized — the permission filter can contain top-level OR,
 		// and unparenthesized concatenation would corrupt precedence.
@@ -443,9 +471,10 @@ export class SearchService {
 
 		let semantic: SearchResult['semantic'];
 		let vector: number[] | undefined;
-		if (dto.semantic && query.trim() && SemanticService.enabled) {
+		const topic = smart ? smart.topic : query.trim();
+		if ((dto.semantic || smart) && !smart?.exact && topic && SemanticService.enabled) {
 			try {
-				vector = await SemanticService.embedQuery(query);
+				vector = await SemanticService.embedQuery(topic);
 				semantic = 'used';
 			} catch (error) {
 				// The model being down must not take search with it.
@@ -458,8 +487,8 @@ export class SearchService {
 		}
 
 		const searchResults = vector
-			? await this.hybridSearch(index, query, vector, searchParams)
-			: await index.search(query, searchParams);
+			? await this.hybridSearch(index, words, vector, searchParams)
+			: await index.search(words, searchParams);
 
 		await this.auditService.createAuditLog({
 			actorIdentifier: userId,
@@ -476,12 +505,13 @@ export class SearchService {
 				limit,
 				matchingStrategy,
 				semantic,
+				understood: smart?.understood,
 			},
 		});
 
 		return {
 			hits: dto.brief
-				? searchResults.hits.map((hit) => briefHit(hit as SearchHit, query))
+				? searchResults.hits.map((hit) => briefHit(hit as SearchHit, words))
 				: searchResults.hits,
 			total: searchResults.estimatedTotalHits ?? searchResults.hits.length,
 			page,
@@ -491,6 +521,7 @@ export class SearchService {
 			),
 			processingTimeMs: searchResults.processingTimeMs,
 			semantic,
+			...(smart && { understood: smart.understood, terms: smart.keywords }),
 		};
 	}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import { goto } from '$app/navigation';
 	import { Button } from '$lib/components/ui/button';
@@ -29,7 +30,7 @@
 		const params = new URLSearchParams({ ...data.filters, page: '', ...change });
 		if (data.removed && !('view' in change)) params.set('view', 'removed');
 		for (const [key, value] of [...params]) if (!value) params.delete(key);
-		goto(`/dashboard/attachments?${params}`, { keepFocus: true, noScroll: true });
+		goto(`${base}/dashboard/attachments?${params}`, { keepFocus: true, noScroll: true });
 	}
 
 	function search(e: SubmitEvent) {
@@ -124,7 +125,7 @@
 		{/if}
 		<a
 			class="text-sm underline"
-			href="/dashboard/attachments{data.removed ? '?view=removed' : ''}">{tr('clear')}</a
+			href="{base}/dashboard/attachments{data.removed ? '?view=removed' : ''}">{tr('clear')}</a
 		>
 	</div>
 
@@ -164,7 +165,7 @@
 								<td class="max-w-80 p-2">
 									<a
 										class="block truncate hover:underline"
-										href="/dashboard/archived-emails/{file.emailId}"
+										href="{base}/dashboard/archived-emails/{file.emailId}"
 										title={file.subject}>{file.subject || tr('no_subject')}</a
 									>
 									<span class="text-muted-foreground block truncate text-xs">
@@ -189,7 +190,7 @@
 			· {[data.filters.from, data.filters.to].filter(Boolean).join(' – ')}
 		{/if}
 		· {tr('content_hint')}
-		<a class="underline" href="/dashboard/search?searchIn=attachment_content">{tr('content_link')}</a>
+		<a class="underline" href="{base}/dashboard/search?searchIn=attachment_content">{tr('content_link')}</a>
 	</p>
 
 	{#if data.list!.items.length}

@@ -41,3 +41,15 @@ export const semanticQueue = new Queue('semantic', {
 		removeOnFail: { count: 50 },
 	},
 });
+
+// Bulk deletions asked for by users. The row in `deletion_jobs` holds the progress, so the queue
+// keeps nothing once a job ends, which also lets an interrupted one be queued again by its id.
+export const deletionQueue = new Queue('deletion', {
+	connection,
+	defaultJobOptions: {
+		attempts: 3,
+		backoff: { type: 'exponential', delay: 5000 },
+		removeOnComplete: true,
+		removeOnFail: true,
+	},
+});

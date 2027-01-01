@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import type { ArchivedEmail } from '@open-archiver/types';
 	import { ScrollArea } from '$lib/components/ui/scroll-area/index.js';
@@ -43,10 +44,10 @@
 						>
 							{#if item.id !== currentEmailId}
 								<a
-									href="/dashboard/archived-emails/{item.id}"
+									href="{base}/dashboard/archived-emails/{item.id}"
 									onclick={(e) => {
 										e.preventDefault();
-										goto(`/dashboard/archived-emails/${item.id}`, {
+										goto(`${base}/dashboard/archived-emails/${item.id}`, {
 											invalidateAll: true,
 										});
 									}}>{item.subject || $t('app.archive.no_subject')}</a

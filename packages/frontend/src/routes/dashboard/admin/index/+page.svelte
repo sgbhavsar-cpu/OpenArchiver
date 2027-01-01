@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import type { PageData } from './$types';
 	import * as Card from '$lib/components/ui/card';
 	import * as Table from '$lib/components/ui/table';
@@ -415,7 +416,7 @@
 										{#if row.name}
 											<a
 												class="link"
-												href="/dashboard/ingestions/{row.ingestionSourceId}"
+												href="{base}/dashboard/ingestions/{row.ingestionSourceId}"
 												>{row.name}</a
 											>
 										{:else}

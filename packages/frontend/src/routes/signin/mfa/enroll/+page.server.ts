@@ -1,3 +1,4 @@
+import { base } from '$app/paths';
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { jwtVerify } from 'jose';
@@ -18,7 +19,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 	const token = cookies.get('mfaPending');
 
 	if (!token) {
-		redirect(302, '/signin');
+		redirect(302, `${base}/signin`);
 	}
 
 	try {
@@ -26,11 +27,11 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
 		// Standard MFA challenge token — wrong page; route to the verify flow.
 		if (!payload.mfaEnrollmentRequired) {
-			redirect(302, '/signin/mfa');
+			redirect(302, `${base}/signin/mfa`);
 		}
 	} catch {
 		// Token invalid or expired — send back to login.
-		redirect(302, '/signin');
+		redirect(302, `${base}/signin`);
 	}
 
 	return {};

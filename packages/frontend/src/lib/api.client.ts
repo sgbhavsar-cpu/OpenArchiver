@@ -1,7 +1,8 @@
+import { base } from '$app/paths';
 import { authStore } from '$lib/stores/auth.store';
 import { get } from 'svelte/store';
 
-const BASE_URL = '/api/v1'; // Using a relative URL for proxying
+const BASE_URL = `${base}/api/v1`; // Using a relative URL for proxying
 
 /**
  * A custom fetch wrapper for the client-side to automatically handle authentication headers.

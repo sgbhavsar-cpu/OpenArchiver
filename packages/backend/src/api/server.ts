@@ -29,6 +29,7 @@ import { createIndexAdminRouter } from './routes/index-admin.routes';
 import { createSeatsRouter } from './routes/seats.routes';
 import { createCleanupRouter } from './routes/cleanup.routes';
 import { createAttachmentRouter } from './routes/attachment.routes';
+import { createDeletionJobRouter } from './routes/deletion-job.routes';
 import { AuthService } from '../services/AuthService';
 import { AuditService } from '../services/AuditService';
 import { mfaService } from '../services/MfaService';
@@ -157,8 +158,15 @@ export async function createServer(modules: ArchiverModule[] = []): Promise<Expr
 				return next();
 			}
 		}
+		// An open page polls this while a deletion runs.
+		if (req.method === 'GET' && /^\/v\d+\/deletion-jobs$/.test(req.path)) {
+			return next();
+		}
 		rateLimiter(req, res, next);
 	});
+	// A deletion can name many thousands of emails. This runs first, so the small default limit
+	// below never sees those bodies.
+	app.use(`/${config.api.version}/deletion-jobs`, express.json({ limit: '5mb' }));
 	app.use(express.json());
 	app.use(express.urlencoded({ extended: true }));
 	app.use(cookieParser());
@@ -188,6 +196,7 @@ export async function createServer(modules: ArchiverModule[] = []): Promise<Expr
 	app.use(`/${config.api.version}/seats`, seatsRouter);
 	app.use(`/${config.api.version}/cleanup`, cleanupRouter);
 	app.use(`/${config.api.version}/attachments`, createAttachmentRouter(authService));
+	app.use(`/${config.api.version}/deletion-jobs`, createDeletionJobRouter(authService));
 
 	// Load all provided extension modules
 	for (const module of modules) {
