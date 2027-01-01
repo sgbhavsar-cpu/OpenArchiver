@@ -19,22 +19,13 @@ class _SearchScreenState extends State<SearchScreen> {
   final _subject = TextEditingController();
   DateTimeRange? _dates;
   bool _attachments = false;
-  bool _meaning = false;
-  bool _meaningAvailable = false;
-  bool _asked = false;
   bool _newest = false;
   MailFeed? _feed;
-  List<String> _terms = const [];
+  List<String> _filterTerms = const [];
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_asked) return;
-    _asked = true;
-    AppScope.of(context).meaningAvailable().then((value) {
-      if (mounted) setState(() => _meaningAvailable = value);
-    });
-  }
+  /// Tags the user removed, and the sentence they were removed from.
+  final Set<String> _ignored = {};
+  String _ignoredFor = '';
 
   @override
   void dispose() {
@@ -49,6 +40,9 @@ class _SearchScreenState extends State<SearchScreen> {
     FocusScope.of(context).unfocus();
     final date = DateFormat('yyyy-MM-dd');
     final text = _text.text.trim();
+    // A new sentence is read afresh.
+    if (text != _ignoredFor) _ignored.clear();
+    _ignoredFor = text;
     final filters = {
       for (final (key, c) in [
         ('from', _from),
@@ -68,14 +62,14 @@ class _SearchScreenState extends State<SearchScreen> {
     };
     final old = _feed;
     setState(() {
-      _terms = [text, ...filters.values].join(' ').split(RegExp(r'[\s,;"]+'))
-        ..removeWhere((t) => t.isEmpty);
+      _filterTerms = [...filters.values];
       _feed = query.isEmpty
           ? null
           : MailFeed(AppScope.of(context), {
               ...query,
               'sort': _newest || text.isEmpty ? 'date_desc' : 'relevance',
-              if (_meaning && text.isNotEmpty) 'semantic': 'true',
+              if (text.isNotEmpty) 'smart': 'true',
+              if (_ignored.isNotEmpty) 'ignore': _ignored.join(','),
             });
     });
     old?.dispose();
@@ -152,6 +146,11 @@ class _SearchScreenState extends State<SearchScreen> {
     if (mounted) _search();
   }
 
+  List<String> _marked(MailFeed feed) => [
+    feed.terms ?? feed.query['keywords'] ?? '',
+    ..._filterTerms,
+  ].join(' ').split(RegExp(r'[\s,;"]+'))..removeWhere((t) => t.isEmpty);
+
   Widget _chip(
     String label,
     IconData icon,
@@ -212,11 +211,6 @@ class _SearchScreenState extends State<SearchScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               children: [
-                if (_meaningAvailable)
-                  _chip('By meaning', Icons.auto_awesome, _meaning, () {
-                    _meaning = !_meaning;
-                    _search();
-                  }),
                 _chip('Attachments', Icons.attach_file, _attachments, () {
                   _attachments = !_attachments;
                   _search();
@@ -246,14 +240,37 @@ class _SearchScreenState extends State<SearchScreen> {
           if (feed != null)
             ListenableBuilder(
               listenable: feed,
-              builder: (context, _) => feed.meaningUnavailable
-                  ? const Padding(
+              builder: (context, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (feed.understood.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final part in feed.understood)
+                            InputChip(
+                              label: Text(part.label),
+                              deleteButtonTooltipMessage:
+                                  'Remove and search again',
+                              onDeleted: () {
+                                _ignored.add(part.kind);
+                                _search();
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (feed.meaningUnavailable)
+                    const Padding(
                       padding: EdgeInsets.all(8),
                       child: Text(
                         'Search by meaning is not responding: keyword results.',
                       ),
-                    )
-                  : const SizedBox.shrink(),
+                    ),
+                ],
+              ),
             ),
           Expanded(
             child: feed == null
@@ -261,15 +278,19 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: Padding(
                       padding: EdgeInsets.all(32),
                       child: Text(
-                        'Search mail and attachments by words, people or dates.',
+                        'Describe the mail you want, for example\n'
+                        '"excel of salary from accounts last month".',
                         textAlign: TextAlign.center,
                       ),
                     ),
                   )
-                : MailList(
-                    feed,
-                    terms: _terms,
-                    grouped: feed.query['sort'] == 'date_desc',
+                : ListenableBuilder(
+                    listenable: feed,
+                    builder: (context, _) => MailList(
+                      feed,
+                      terms: _marked(feed),
+                      grouped: feed.byDate,
+                    ),
                   ),
           ),
         ],

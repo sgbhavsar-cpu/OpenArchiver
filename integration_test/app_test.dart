@@ -115,11 +115,17 @@ void main() {
     await search('database');
     await waitFor(tester, row('Ravi Kumar'));
 
-    // Words that appear in no email, found by meaning.
+    // Words that appear in no email are found by meaning, with no switch to turn on.
     await search('vacation request');
-    await waitFor(tester, find.text('No mail found'));
-    await tap(tester, find.widgetWithText(FilterChip, 'By meaning'));
     await waitFor(tester, row('Asha Mehta'));
+
+    // The sender is read out of the sentence, and its tag can be removed.
+    await search('production database from ravi');
+    await waitFor(tester, find.widgetWithText(InputChip, 'From: ravi'));
+    await waitFor(tester, row('Ravi Kumar'));
+    await tap(tester, find.byTooltip('Remove and search again'));
+    await waitFor(tester, row('Ravi Kumar'));
+    expect(find.byType(InputChip), findsNothing);
 
     // Reading a message with an attachment.
     await search('pending amount bill');

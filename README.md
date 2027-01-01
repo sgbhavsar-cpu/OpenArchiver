@@ -8,8 +8,8 @@ they are allowed to see on the web. It cannot send, change or delete mail.
 
 - Sign in with server address, email and password, plus a two-step code if set.
 - All mail, or one account and folder, newest first and grouped by date.
-- Search by words, sender, recipient, subject, dates and attachments, and by
-  meaning when the server has that turned on.
+- Search by describing the mail: sender, recipient, dates and file type are read
+  from the sentence and shown as tags to remove. Filters can also be set by hand.
 - Read mail and conversations, open attachments, see what was removed and why.
 - Pictures from the internet stay hidden until asked for. Scripts never run.
 

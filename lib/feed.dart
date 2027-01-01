@@ -26,7 +26,11 @@ class MailFeed extends ChangeNotifier {
   String? error;
   bool _disposed = false;
 
-  bool get _newestFirst => query['sort'] == 'date_desc';
+  List<UnderstoodPart> understood = const [];
+  String? terms;
+
+  /// Newest first: asked for, or the sentence was all filters and no words.
+  bool get byDate => query['sort'] == 'date_desc' || terms == '';
 
   Future<void> loadMore() async {
     if (loading || done) return;
@@ -43,15 +47,15 @@ class MailFeed extends ChangeNotifier {
         'limit': '25',
       });
       meaningUnavailable = result.meaningUnavailable;
+      understood = result.understood;
+      terms = result.terms;
       final fresh = result.hits.where((hit) => _ids.add(hit.id)).toList();
       items.addAll(fresh);
       final lastPage =
           result.hits.isEmpty || _page * result.limit >= result.total;
       if (!lastPage) {
         _page++;
-      } else if (_newestFirst &&
-          result.total >= _resultCap &&
-          items.isNotEmpty) {
+      } else if (byDate && result.total >= _resultCap && items.isNotEmpty) {
         final oldest = items.last.date.toUtc().toIso8601String().substring(
           0,
           10,

@@ -198,14 +198,6 @@ class Api extends ChangeNotifier {
             as Map<String, dynamic>,
       );
 
-  Future<bool> meaningAvailable() async {
-    try {
-      return (await get('/search/semantic') as Map)['enabled'] == true;
-    } on ApiException {
-      return false;
-    }
-  }
-
   Future<Email> email(String id) async =>
       Email.fromJson(await get('/archived-emails/$id') as Map<String, dynamic>);
 

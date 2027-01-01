@@ -138,11 +138,22 @@ class MailSummary {
 }
 
 class SearchPage {
-  SearchPage(this.hits, this.total, this.limit, this.meaningUnavailable);
+  SearchPage(
+    this.hits,
+    this.total,
+    this.limit,
+    this.meaningUnavailable, {
+    this.understood = const [],
+    this.terms,
+  });
   final List<MailSummary> hits;
   final int total;
   final int limit;
   final bool meaningUnavailable;
+
+  /// What the server read out of the sentence, and the words it searched for.
+  final List<UnderstoodPart> understood;
+  final String? terms;
 
   factory SearchPage.fromJson(Map<String, dynamic> json) => SearchPage(
     [
@@ -152,7 +163,25 @@ class SearchPage {
     (json['total'] as num).toInt(),
     (json['limit'] as num).toInt(),
     json['semantic'] == 'unavailable',
+    understood: [
+      for (final part in json['understood'] as List<dynamic>? ?? const [])
+        UnderstoodPart(part['kind'] as String, part['value'] as String),
+    ],
+    terms: json['terms'] as String?,
   );
+}
+
+class UnderstoodPart {
+  const UnderstoodPart(this.kind, this.value);
+  final String kind;
+  final String value;
+  String get label => switch (kind) {
+    'from' => 'From: $value',
+    'to' => 'To: $value',
+    'date' => 'Date: $value',
+    'type' => 'File: $value',
+    _ => 'Has attachment',
+  };
 }
 
 class Person {
