@@ -1,5 +1,5 @@
 /**
- * Outlook-style prefixes in the search box: from:chetan subject:"purchase order" has:attachment
+ * Outlook-style prefixes in the search box: from:john subject:"purchase order" has:attachment
  */
 const OPERATOR =
 	/(^|\s)(from|sender|to|cc|bcc|subject|has|after|before):\s*(?:"([^"]*)"|([^\s"]+))/gi;

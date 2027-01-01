@@ -1,0 +1,14 @@
+# Builds this source and serves it under a sub-folder, behind your own reverse proxy.
+# Copy to docker-compose.override.yml, then: docker compose up -d --build
+# See docs/fork/sub-folder.md
+services:
+    open-archiver:
+        image: open-archiver:local
+        build:
+            context: .
+            dockerfile: apps/open-archiver/Dockerfile
+            args:
+                # Fixed when the image is built; rebuild after changing it. Empty = site root.
+                BASE_PATH: /mailarchive
+        ports: !override
+            - '127.0.0.1:3000:3000'

@@ -28,6 +28,13 @@
 			<p class="text-balance text-center text-xs font-medium leading-loose">
 				© {new Date().getFullYear()}
 				<a href="https://openarchiver.com/" target="_blank">Open Archiver</a>
+				· Modified version ·
+				<a
+					href="https://github.com/sgbhavsar-cpu/OpenArchiver"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="underline">Source code (AGPL-3.0)</a
+				>
 			</p>
 			<p class="text-balance text-center text-xs font-medium leading-loose">
 				Version: {currentVersion}

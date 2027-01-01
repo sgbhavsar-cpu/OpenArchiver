@@ -42,5 +42,8 @@ docker-compose.yml
 .dockerignore
 Dockerfile
 
+# Mobile app, built separately
+mobile
+
 # Local data
 meili_data

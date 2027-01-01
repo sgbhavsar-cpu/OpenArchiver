@@ -1,5 +1,30 @@
 # Open Archiver
 
+## About this fork
+
+This is a **modified version** of [Open Archiver](https://github.com/LogicLabs-OU/OpenArchiver),
+based on its version 0.7.0 and changed in December 2026 and January 2027. It is not the official
+project and is not supported by its authors. It is licensed under [AGPL-3.0](LICENSE), like the
+original. The sections below this one are the original project's.
+
+What is added here:
+
+- **Reading and browsing:** Outlook-like search results, reading pane with highlighting, folder
+  tree, grouping, selection across pages, full screen reading.
+- **Search:** one search box that reads sender, dates and file type from a sentence, partial and
+  exact filters, and optional search by meaning with a model running on your own machine
+  ([docker-compose.semantic.yml](docker-compose.semantic.yml)).
+- **Analysis and cleanup:** charts by time, sender and recipient; saved cleanup rules; deletion that
+  runs in the background.
+- **Attachments:** list and analytics, removal that leaves a note and a reason, compressed storage
+  with identical files shared across sources.
+- **Hosting:** can run under a sub-folder such as `/mailarchive`
+  ([how to set it up](docs/fork/sub-folder.md)).
+- **Mobile:** a Flutter app to view and search the archive ([mobile/](mobile/README.md)).
+
+The images published by the original project do not contain these changes, so build from this
+source.
+
 [![Docker Compose](https://img.shields.io/badge/Docker%20Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Meilisearch](https://img.shields.io/badge/Meilisearch-FF5A5F?style=for-the-badge&logo=meilisearch&logoColor=white)](https://www.meilisearch.com/)

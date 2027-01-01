@@ -4,7 +4,7 @@ import { db } from '../database';
 import { archivedEmails } from '../database/schema';
 
 /**
- * Turns text typed into a filter ("chetan") into what the search index can filter on: the
+ * Turns text typed into a filter ("john") into what the search index can filter on: the
  * addresses, or for the subject the emails, that the text matches. No typo tolerance.
  *
  * The lookup spans the whole archive, but its result only narrows a search that still carries

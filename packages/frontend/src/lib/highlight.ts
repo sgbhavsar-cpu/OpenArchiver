@@ -14,7 +14,7 @@ export function parseSearchTerms(query: string | null | undefined): string[] {
 		const term = (phrase ?? word).replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 		if (term.length > 1) terms.push(term);
 	}
-	// Longest first, so "sachin" wins over "sac" where both match.
+	// Longest first, so "johnson" wins over "john" where both match.
 	return [...new Set(terms)].sort((a, b) => b.length - a.length);
 }
 
